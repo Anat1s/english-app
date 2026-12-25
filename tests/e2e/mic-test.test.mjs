@@ -135,6 +135,28 @@ for (const size of [[344, 882], [900, 980]]) {
   });
 }
 
+test('주소창이 보여서 화면이 짧아도 시작하기와 말하기 버튼이 바로 보인다', async () => {
+  const { page, button, press } = await open({ size: [344, 720] });
+  const inside = async (name) => {
+    const box = await button(name).boundingBox();
+    assert.ok(box.y + box.height <= 720, `${name}: ${box.y + box.height}`);
+  };
+  await inside('시작하기');
+  await page.evaluate(() => { // 폰이 설치 창을 띄울 수 있다고 알려 준 상황 (글이 가장 많은 첫 화면)
+    const e = new Event('beforeinstallprompt');
+    e.prompt = () => {};
+    e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+    dispatchEvent(e);
+  });
+  await inside('설치하기');
+  await inside('설치 없이 시작하기');
+  await press('설치 없이 시작하기');
+  await press('한글 발음 보기');
+  for (let i = 0; i < 4; i++) await press('건너뛰기'); // 두 줄짜리 가장 긴 문장
+  await inside('말하기');
+  await inside('건너뛰기');
+});
+
 test('펼친 화면에서는 문장이 왼쪽, 버튼이 오른쪽에 있다', async () => {
   const { page, button, press } = await open({ size: [900, 980] });
   await press('시작하기');
