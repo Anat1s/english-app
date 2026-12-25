@@ -23,25 +23,35 @@ after(async () => { await browser.close(); servers.forEach((s) => s.close()); })
 function fakeEar() {
   window.next = [];
   window.players = [];
+  window.kept = new Set(); // 메모리에 남아 있는 녹음
+  const { createObjectURL, revokeObjectURL } = URL;
+  URL.createObjectURL = (blob) => { const url = createObjectURL(blob); window.kept.add(url); return url; };
+  URL.revokeObjectURL = (url) => { window.kept.delete(url); revokeObjectURL(url); };
   const RealAudio = window.Audio;
   window.Audio = function () { const a = new RealAudio(); window.players.push(a); return a; };
   window.SpeechRecognition = undefined;
   window.webkitSpeechRecognition = class {
     start() {
       const turn = window.next.shift() ?? { alts: [document.querySelector('[lang=en]').textContent] };
+      this.turn = turn;
       setTimeout(() => {
         if (turn.error) { this.onerror?.({ error: turn.error }); this.onend?.(); return; }
         this.onstart?.();
         this.onaudiostart?.();
         if (turn.hang) return;
-        setTimeout(() => {
+        this.timer = setTimeout(() => {
           const alts = turn.alts.map((transcript, i) => ({ transcript, confidence: i ? 0 : 0.9 }));
+          this.onaudioend?.();
           this.onresult?.({ results: [alts] });
           this.onend?.();
         }, 80);
       }, 20);
     }
-    stop() {}
+    stop() { // 말이 들어오기 전에 멈추면 들은 말 없이 끝남. hang 은 멈추라고 해도 대답이 없는 폰
+      if (this.turn.hang) return;
+      clearTimeout(this.timer);
+      setTimeout(() => this.onend?.(), 10);
+    }
     abort() {}
   };
 }
@@ -57,9 +67,11 @@ async function open({ size = [344, 882], mic = true, ear = true, at = site, ...m
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(at.url);
   const button = (name) => page.getByRole('button', { name, exact: true });
-  const press = (name) => button(name).click();
+  let last = 0;
+  const rest = () => page.waitForTimeout(Math.max(0, last + 360 - Date.now())); // 앱은 같은 자리를 0.35초 안에 또 누르면 실수로 봄
+  const press = async (name) => { await rest(); await button(name).click(); last = Date.now(); };
   const sees = (text) => page.getByText(text).first().waitFor();
-  return { context, page, errors, button, press, sees, next: (...turns) => page.evaluate((t) => { window.next.push(...t); }, turns) };
+  return { context, page, errors, button, press, rest, sees, next: (...turns) => page.evaluate((t) => { window.next.push(...t); }, turns) };
 }
 // page.waitForFunction 은 async 함수의 거짓 답을 기다려 주지 않아서 직접 되풀이함
 async function until(page, check, arg) {
@@ -69,6 +81,13 @@ async function until(page, check, arg) {
     await new Promise((ok) => setTimeout(ok, 50));
   }
 }
+// 다른 앱에 잠깐 다녀옴
+const away = (page) => page.evaluate(() => {
+  for (const hidden of [true, false]) {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+});
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('english-app.v1')));
 
 describe('화면', { concurrency: 4 }, () => {
@@ -112,6 +131,7 @@ for (const size of [[344, 882], [900, 980]]) {
     await press('잘 들렸어요');
 
     await sees('어떤 목소리로 배울까요?');
+    assert.equal(await page.evaluate(() => window.kept.size), 0, '화면을 떠나면 녹음이 남지 않음');
     assert.equal(await button('이 목소리로 정하기').isDisabled(), true);
     await page.getByRole('radio', { name: '여자 2' }).click();
     await press('천천히');
@@ -243,13 +263,63 @@ test('소리를 듣다가 말하기를 누르면 소리가 먼저 멈춘다', as
 });
 
 test('버튼을 실수로 두 번 눌러도 한 번 누른 것과 같다', async () => {
-  const { page, button, press, sees } = await open();
+  const { page, button, press, rest, sees } = await open();
+  // 안드로이드 크롬은 빨리 두 번 눌러도 몇 번째 누름인지 알려 주지 않을 수 있음
+  await page.addInitScript(() => Object.defineProperty(UIEvent.prototype, 'detail', { get: () => 1 }));
+  await page.reload();
   await press('시작하기');
-  await press('말하기');
+  await rest();
+  await button('말하기').dblclick();
+  await sees('잘 들렸어요!');
+  await page.waitForTimeout(360);
   await button('다음 문장').dblclick();
   await sees('문장 2 / 10');
   await page.waitForTimeout(100);
   assert.equal(await button('말하기').count(), 1, '마이크가 저절로 켜지지 않음');
+});
+
+test('소리를 듣다가 다른 앱에 다녀오면 소리도 표시도 꺼져 있다', async () => {
+  const { page, press } = await open();
+  await press('시작하기');
+  await press('천천히');
+  await page.locator('.playing').waitFor();
+  await away(page);
+  assert.equal(await page.evaluate(() => window.players.every((p) => p.paused)), true);
+  await page.waitForFunction(() => !document.querySelector('.playing'), null, { timeout: 500 });
+});
+
+test('녹음하거나 이어서 듣다가 다른 앱에 다녀와도 하던 곳에서 이어진다', async () => {
+  const { page, button, press, sees } = await open();
+  await page.evaluate(() => localStorage.setItem('english-app.v1', '{"test":{"step":"record"}}'));
+  await page.reload();
+  await press('녹음하기');
+  await sees('녹음하고 있어요');
+  await away(page);
+  await button('이어서 듣기').waitFor();
+  await press('이어서 듣기');
+  await sees('원래 소리예요');
+  await away(page);
+  await sees('내 목소리가 잘 들렸나요?');
+});
+
+test('마이크는 되는데 폰의 받아쓰기 기능이 막혀 있으면 녹음으로 해 볼 수 있다', async () => {
+  const { button, press, next, sees } = await open();
+  await press('시작하기');
+  await next({ error: 'not-allowed' });
+  await press('말하기');
+  await sees('받아쓰기 기능을 쓸 수 없었어요');
+  assert.equal(await button('말하기').count(), 1);
+  await press('녹음부터 해 보기');
+  await sees('내 목소리 들어 보기');
+});
+
+test('하는 중에 마이크가 막히면 푸는 방법을 알려 준다', async () => {
+  const { context, press, next, sees } = await open();
+  await press('시작하기');
+  await context.clearPermissions();
+  await next({ error: 'not-allowed' });
+  await press('말하기');
+  await sees('마이크가 막혀 있어요');
 });
 
 test('듣는 동안 누른 버튼이 표시되고, 소리를 못 틀면 까닭을 알려 준다', async () => {

@@ -3,7 +3,8 @@ import { SENTENCES, clip } from '../data/mic-test.js';
 import { load, update } from '../store.js';
 import { compare } from '../match.js';
 import { listenOnce } from '../listen.js';
-import { play, stopAudio } from '../audio.js';
+import { askMic } from '../record.js';
+import { createPlayer, stopAudio } from '../audio.js';
 import { heardTries, result } from '../report.js';
 import { button, esc, page, progress } from '../ui.js';
 import { NO_SOUND, listenButtons, sentence } from '../sentence.js';
@@ -17,9 +18,11 @@ const PROBLEM = {
   offline: '지금은 인터넷이 없어요. 받아쓰기는 인터넷이 있어야 해요.',
   timeout: '폰이 대답하지 않았어요. 한 번 더 눌러 주세요.',
   unsupported: '이 브라우저에는 받아쓰기가 없어요.',
+  service: '폰의 받아쓰기 기능을 쓸 수 없었어요. 한 번 더 눌러 보고, 그래도 안 되면 녹음부터 해 보세요.',
   failed: '받아쓰기를 시작하지 못했어요. 한 번 더 눌러 주세요.',
   sound: NO_SOUND,
 };
+const NO_EAR = ['offline', 'unsupported', 'service']; // 받아쓰기 대신 녹음을 권할 때
 
 export default function say({ render, go, here }) {
   const at = Math.min(load().test.at, SENTENCES.length - 1);
@@ -27,7 +30,7 @@ export default function say({ render, go, here }) {
   let phase = 'idle'; // idle, starting(마이크 켜는 중), live(듣는 중), writing(받아쓰는 중)
   let problem = null;
   let played = false; // 이 문장을 한 번이라도 들었는지
-  let playing = null; // 지금 나오는 소리: hear, slow
+  const player = createPlayer(render); // 소리 이름: hear, slow
   let fresh = false; // 방금 나온 결과면 형광펜이 그어지는 움직임을 보여 줌
   let job = null;
 
@@ -60,14 +63,17 @@ export default function say({ render, go, here }) {
 
   async function speak() {
     stopAudio();
-    playing = null;
     problem = null;
     fresh = false;
     if (!navigator.onLine) { problem = 'offline'; render(); return; }
     phase = 'starting';
     render();
-    job = listenOnce({ onLive: () => { phase = 'live'; render(); } });
+    job = listenOnce({
+      onLive: () => { phase = 'live'; render(); },
+      onEnd: () => { phase = 'writing'; render(); },
+    });
     const heard = await job.done;
+    if (heard.why === 'not-allowed' && (await askMic()) === null) heard.why = 'service'; // 마이크는 되는데 받아쓰기만 막힘
     const r = compare(s, heard.alts);
     update((st) => {
       (st.test.tries[s.id] ??= []).push({ ok: r.ok, heard: r.heard, alts: heard.alts, conf: heard.conf, ms: heard.ms, why: heard.why, code: heard.code ?? null });
@@ -83,12 +89,8 @@ export default function say({ render, go, here }) {
     played = true;
     problem = null;
     fresh = false;
-    const sound = play(clip(s.id, which === 'slow'));
-    playing = which;
-    render();
-    const how = await sound;
-    if (how === 'stop') return; // 다른 소리나 마이크로 넘어감
-    playing = null;
+    const how = await player.play(which, clip(s.id, which === 'slow'));
+    if (how === 'next') return;
     if (how === 'fail') problem = 'sound';
     render();
   }
@@ -113,7 +115,7 @@ export default function say({ render, go, here }) {
       record: () => go('record'),
       voices: () => go('voice'),
     },
-    leave: () => job?.stop(),
+    pause: () => job?.stop(),
     say: () => (problem === 'not-allowed' ? BLOCKED : note().filter(Boolean).join(' ')),
     view() {
       const head = progress(at, SENTENCES.length, `문장 ${at + 1} / ${SENTENCES.length}`);
@@ -127,10 +129,10 @@ export default function say({ render, go, here }) {
         main: sentence(s, { words, fresh, hangul: load().prefs.hangul }),
         side: `
           <div class="note"><p>${esc(lead)}</p>${heard ? `<p class="heard" lang="en">${esc(heard)}</p>` : ''}${tail ? `<p>${esc(tail)}</p>` : ''}</div>
-          ${listenButtons({ off: !idle, playing })}
+          ${listenButtons({ off: !idle, playing: player.now })}
           ${mainButton()}
           <div class="slot">
-            ${problem === 'offline' ? button('record', '녹음부터 해 보기', { kind: 'text' }) : ''}
+            ${NO_EAR.includes(problem) ? button('record', '녹음부터 해 보기', { kind: 'text' }) : ''}
             ${idle && !finished() ? button('next', '건너뛰기', { kind: 'text' }) : ''}
           </div>`,
       });

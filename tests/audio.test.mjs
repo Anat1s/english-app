@@ -52,3 +52,37 @@ test('소리를 틀 수 없으면 실패했다고 알려 준다', async () => {
   made[0].onerror();
   assert.equal(await p, 'fail');
 });
+
+test('화면 재생기는 지금 나오는 소리의 이름을 알려 주고, 끝나면 비운다', async () => {
+  const made = speaker();
+  const { createPlayer } = await open();
+  const shown = [];
+  const p = createPlayer(() => shown.push(p.now));
+  const done = p.play('hear', 'a.mp3');
+  assert.deepEqual(shown, ['hear']);
+  made[0].onended();
+  assert.equal(await done, 'end');
+  assert.equal(p.now, null);
+});
+
+test('앱을 벗어나 소리가 멈춰도 이름을 비운다', async () => {
+  speaker();
+  const { createPlayer, stopAudio } = await open();
+  const p = createPlayer(() => {});
+  const done = p.play('hear', 'a.mp3');
+  stopAudio();
+  assert.equal(await done, 'stop');
+  assert.equal(p.now, null);
+});
+
+test('같은 소리를 다시 틀면 앞의 것이 새 소리의 표시를 지우지 않는다', async () => {
+  const made = speaker();
+  const { createPlayer } = await open();
+  const p = createPlayer(() => {});
+  const first = p.play('hear', 'a.mp3');
+  const second = p.play('hear', 'a.mp3');
+  assert.equal(await first, 'next');
+  assert.equal(p.now, 'hear');
+  made[0].onended();
+  assert.equal(await second, 'end');
+});

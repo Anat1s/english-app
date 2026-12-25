@@ -132,3 +132,31 @@ test('마이크가 켜졌다는 신호를 안 주는 폰에서도 잠시 뒤 말
   await listenOnce({ leadMs: 20, onLive: () => { live++; } }).done;
   assert.equal(live, 1);
 });
+
+test('폰이 듣기를 끝내면, 글이 오기 전에 다 들었다고 알린다', async () => {
+  const log = [];
+  phone((r) => {
+    r.onstart(); r.onaudiostart(); r.onaudioend();
+    setTimeout(() => { r.onresult(words(['hi', 1])); r.onend(); }, 20);
+  });
+  await listenOnce({ onLive: () => log.push('말하세요'), onEnd: () => log.push('다 들었어요') }).done;
+  assert.deepEqual(log, ['말하세요', '다 들었어요']);
+});
+
+test('시작했다는 말만 하고 조용한 폰에서도 13초 안에 끝난다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  phone((r) => { r.onstart(); });
+  let why = null;
+  let live = 0;
+  listenOnce({ onLive: () => { live++; } }).done.then((heard) => { why = heard.why; });
+  const pass = (ms) => { for (let i = 0; i < ms; i += 10) t.mock.timers.tick(10); };
+  pass(1000);
+  assert.equal(live, 0, '마이크가 켜지는 데 1초 넘게 걸리는 폰도 있어서 바로 말하라고 하지 않음');
+  pass(11000);
+  await Promise.resolve();
+  assert.equal(why, null, '늦게 오는 답을 기다려 줌');
+  pass(1100);
+  await Promise.resolve();
+  assert.equal(live, 1);
+  assert.equal(why, 'timeout');
+});

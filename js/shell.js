@@ -1,5 +1,6 @@
 // 화면 바꾸기와 누르기 처리
-// 화면 하나는 { view(), say(), act: { 이름: 할 일 }, leave() }. view 는 HTML, say 는 읽어 줄 안내 글
+// 화면 하나는 { view(), say(), act: { 이름: 할 일 }, pause(), leave() }
+// view 는 HTML, say 는 읽어 줄 안내 글, pause 는 마이크 끄기(앱을 벗어날 때도), leave 는 다른 화면으로 갈 때만 할 일
 import { load, update } from './store.js';
 import { stopAudio } from './audio.js';
 import { button } from './ui.js';
@@ -33,6 +34,7 @@ function enter() {
 
 export function go(step, at = 0) {
   stopAudio();
+  now?.pause?.();
   now?.leave?.();
   update((s) => { s.test.step = step; s.test.at = at; });
   enter();
@@ -40,16 +42,24 @@ export function go(step, at = 0) {
 
 export function showUpdate() { updated = true; render(); }
 
+// 같은 자리를 금방 또 누른 것은 실수로 봄. 버튼이 바뀐 자리를 눌러 버리는 일을 막음
+let tap = { at: -Infinity, x: 0, y: 0 };
+function slipped({ timeStamp: at, clientX: x, clientY: y }) {
+  if (at - tap.at < 350 && Math.hypot(x - tap.x, y - tap.y) < 30) return true;
+  tap = { at, x, y };
+  return false;
+}
+
 export function start(map) {
   screens = map;
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
-    if (!el || el.disabled || e.detail > 1) return; // 실수로 두 번 눌린 것은 한 번으로 봄
+    if (!el || el.disabled || slipped(e)) return;
     if (el.dataset.act === 'reload') location.reload();
     else now.act[el.dataset.act]?.(el);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { stopAudio(); now.leave?.(); } // 화면을 벗어나면 소리와 마이크를 끔
+    if (document.hidden) { stopAudio(); now.pause?.(); } // 앱을 벗어나면 소리와 마이크를 끔
   });
   enter();
 }

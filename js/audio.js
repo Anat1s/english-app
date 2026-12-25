@@ -21,3 +21,23 @@ export function stopAudio() {
   player?.pause();
   finish('stop');
 }
+
+// 화면 하나가 쓰는 재생기. now 는 지금 나오는 소리의 이름이고, 소리가 끝나거나 멈추면 비워짐
+export function createPlayer(render) {
+  let turn = 0;
+  const me = {
+    now: null,
+    // play() 와 같은 답을 줌. 끝나기 전에 이 재생기로 다른 소리를 틀었으면 'next'
+    async play(name, src) {
+      const mine = ++turn;
+      const sound = play(src);
+      me.now = name;
+      render();
+      const how = await sound;
+      if (mine !== turn) return 'next';
+      me.now = null;
+      return how;
+    },
+  };
+  return me;
+}

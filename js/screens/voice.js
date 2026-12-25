@@ -1,23 +1,19 @@
 // 배울 목소리 고르기: 여자 하나, 남자 하나
 import { SAMPLE, VOICES, clip } from '../data/mic-test.js';
 import { load, update } from '../store.js';
-import { play } from '../audio.js';
+import { createPlayer } from '../audio.js';
 import { button, esc, page } from '../ui.js';
 import { NO_SOUND } from '../sentence.js';
 
 export default function voice({ render, go }) {
   let slow = false;
-  let playing = null;
+  const player = createPlayer(render); // 소리 이름: 목소리 id
   let silent = false; // 소리를 틀지 못함
 
   async function hear(id) {
     silent = false;
-    const sound = play(clip(id, slow));
-    playing = id;
-    render();
-    const how = await sound;
-    if (how === 'stop') return;
-    playing = null;
+    const how = await player.play(id, clip(id, slow));
+    if (how === 'next') return;
     silent = how === 'fail';
     render();
   }
@@ -27,7 +23,7 @@ export default function voice({ render, go }) {
       ${VOICES.filter((v) => v.sex === sex).map((v) => {
         const picked = load().test.voice[sex] === v.id;
         return button('pick', v.label, {
-          kind: `pick ${playing === v.id ? 'playing' : ''}`,
+          kind: `pick ${player.now === v.id ? 'playing' : ''}`,
           pic: picked ? 'check' : 'speaker',
           attrs: `role="radio" aria-checked="${picked}" data-id="${v.id}"`,
         });
@@ -41,7 +37,7 @@ export default function voice({ render, go }) {
         update((s) => { s.test.voice[v.sex] = v.id; });
         hear(v.id);
       },
-      speed(el) { slow = el.dataset.slow === 'true'; if (playing) hear(playing); else render(); },
+      speed(el) { slow = el.dataset.slow === 'true'; if (player.now) hear(player.now); else render(); },
       save() {
         update((s) => { s.test.endedAt ??= Date.now(); });
         go('done');

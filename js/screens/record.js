@@ -2,7 +2,7 @@
 import { SENTENCES, clip } from '../data/mic-test.js';
 import { load, update } from '../store.js';
 import { canRecord, recordOnce, forget } from '../record.js';
-import { play, stopAudio } from '../audio.js';
+import { createPlayer, stopAudio } from '../audio.js';
 import { button, esc, page } from '../ui.js';
 import { NO_SOUND, listenButtons, sentence } from '../sentence.js';
 import { BLOCKED, blockedMain, blockedSide } from './blocked.js';
@@ -12,7 +12,7 @@ const s = SENTENCES[0];
 
 export default function record({ render, go, here }) {
   let phase = 'idle'; // idle, starting, live
-  let playing = null; // 지금 나오는 소리: hear, slow, first(이어 듣기의 원래 소리), mine(내 소리)
+  const player = createPlayer(render); // 소리 이름: hear, slow, first(이어 듣기의 원래 소리), mine(내 소리)
   let compared = false;
   let problem = canRecord() ? null : 'failed';
   let mine = null;
@@ -21,8 +21,8 @@ export default function record({ render, go, here }) {
   function note() {
     if (phase === 'starting') return '마이크를 켜는 중이에요.';
     if (phase === 'live') return '녹음하고 있어요. 지금 말해 주세요.';
-    if (playing === 'first') return '원래 소리예요.';
-    if (playing === 'mine') return '내 소리예요.';
+    if (player.now === 'first') return '원래 소리예요.';
+    if (player.now === 'mine') return '내 소리예요.';
     if (problem === 'sound') return NO_SOUND;
     if (problem) return '녹음하지 못했어요. 한 번 더 누르거나, 건너뛰어도 돼요.';
     if (compared) return '내 목소리가 잘 들렸나요?';
@@ -35,19 +35,14 @@ export default function record({ render, go, here }) {
 
   async function listen(which) {
     problem = null;
-    const sound = play(clip(s.id, which === 'slow'));
-    playing = which;
-    render();
-    const how = await sound;
-    if (how === 'stop') return;
-    playing = null;
+    const how = await player.play(which, clip(s.id, which === 'slow'));
+    if (how === 'next') return;
     if (how === 'fail') problem = 'sound';
     render();
   }
 
   async function rec() {
     stopAudio();
-    playing = null;
     drop();
     problem = null;
     compared = false;
@@ -68,12 +63,10 @@ export default function record({ render, go, here }) {
     compared = true;
     problem = null;
     for (const [name, src] of [['first', clip(s.id)], ['mine', mine.url]]) {
-      const sound = play(src);
-      playing = name;
-      render();
-      if (await sound === 'stop') return; // 다른 소리나 마이크로 넘어감
+      const how = await player.play(name, src);
+      if (how === 'next') return;
+      if (how === 'stop') break;
     }
-    playing = null;
     render();
   }
 
@@ -111,7 +104,8 @@ export default function record({ render, go, here }) {
       skip: () => done(null),
       voices: () => go('voice'),
     },
-    leave() { job?.stop(); },
+    pause: () => job?.stop(),
+    leave: drop, // 화면을 떠나면 녹음을 지움
     say: () => (problem === 'not-allowed' ? BLOCKED : note()),
     view() {
       if (problem === 'not-allowed') return page({ name: 'blocked', main: blockedMain(), side: blockedSide() });
@@ -122,7 +116,7 @@ export default function record({ render, go, here }) {
           ${sentence(s, { hangul: load().prefs.hangul })}`,
         side: `
           <div class="note"><p>${esc(note())}</p></div>
-          ${listenButtons({ off: phase !== 'idle', playing })}
+          ${listenButtons({ off: phase !== 'idle', playing: player.now })}
           ${mainButton()}
           <div class="slot">${smallButtons()}</div>`,
       });
