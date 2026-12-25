@@ -1,7 +1,7 @@
 // 인터넷이 없어도 열리게 파일을 폰에 저장해 둠
 // GAIN LAB과 같은 주소를 나눠 쓰므로 english-app- 으로 시작하는 저장소만 만들고 지움
 // stamp:start 아래 두 값은 node tools/stamp.mjs 가 씀
-const VERSION = 'english-app-7b96dd8017';
+const VERSION = 'english-app-845ea41626';
 const ASSETS = [
   './css/app.css',
   './fonts/atkinson-next.woff2',
@@ -10,6 +10,7 @@ const ASSETS = [
   './icons/icon-maskable-512.png',
   './',
   './js/app.js',
+  './js/match.js',
   './js/offline.js',
   './js/store.js',
   './manifest.webmanifest',
