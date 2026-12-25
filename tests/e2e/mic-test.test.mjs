@@ -27,6 +27,9 @@ function fakeEar() {
   const { createObjectURL, revokeObjectURL } = URL;
   URL.createObjectURL = (blob) => { const url = createObjectURL(blob); window.kept.add(url); return url; };
   URL.revokeObjectURL = (url) => { window.kept.delete(url); revokeObjectURL(url); };
+  // 클립보드는 동시에 도는 시험들이 같이 쓰므로, 이 화면이 복사한 글을 따로 적어 둠
+  const { writeText } = Clipboard.prototype;
+  Clipboard.prototype.writeText = function (text) { return writeText.call(this, text).then(() => { window.copied = text; }); };
   const RealAudio = window.Audio;
   window.Audio = function () { const a = new RealAudio(); window.players.push(a); return a; };
   window.SpeechRecognition = undefined;
@@ -144,7 +147,7 @@ for (const size of [[344, 882], [900, 980]]) {
     await fits('결과');
     await press('결과 복사하기');
     await sees('복사했어요');
-    const text = await page.evaluate(() => navigator.clipboard.readText());
+    const text = await page.evaluate(() => window.copied);
     assert.match(text, /들린 문장 10\/10, 한 번에 9/);
     assert.match(text, /X I'm from career/);
     assert.match(text, /목소리: 여자 2, 남자 3/);
@@ -316,6 +319,7 @@ test('마이크는 되는데 폰의 받아쓰기 기능이 막혀 있으면 녹�
 test('하는 중에 마이크가 막히면 푸는 방법을 알려 준다', async () => {
   const { context, press, next, sees } = await open();
   await press('시작하기');
+  await sees('문장 1 / 10');
   await context.clearPermissions();
   await next({ error: 'not-allowed' });
   await press('말하기');
