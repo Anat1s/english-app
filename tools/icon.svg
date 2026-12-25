@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 말문: 말풍선에 난 문이 열리는 모양 -->
+  <rect width="512" height="512" fill="#ffde3b"/>
+  <g id="mark">
+    <path d="M152 84h208a72 72 0 0 1 72 72v132a72 72 0 0 1-72 72H238l-82 76a10 10 0 0 1-17-7v-70a72 72 0 0 1-59-71V156a72 72 0 0 1 72-72z" fill="#15181e"/>
+    <path d="M202 142h108v218H202z" fill="#ffde3b"/>
+    <path d="M202 142l66 34v150l-66 34z" fill="#fff"/>
+    <circle cx="251" cy="254" r="8" fill="#15181e"/>
+  </g>
+</svg>
