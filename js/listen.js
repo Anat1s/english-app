@@ -17,12 +17,14 @@ function readAlts(results) {
   return [...new Set(lines.filter(Boolean))];
 }
 
-// maxMs: 말하는 시간, graceMs: 멈춘 뒤 결과를 기다리는 시간, startMs: 마이크가 켜지기를 기다리는 시간(허용 창 포함)
+// startMs: 시작되기를 기다리는 시간(허용 창 포함), leadMs: 시작된 뒤 마이크가 켜지기를 기다리는 시간
+// maxMs: 말하는 시간, graceMs: 멈춘 뒤 결과를 기다리는 시간
 // done -> { why: null, alts, conf, ms } 또는 { why: 까닭, code: 폰이 준 말, alts: [] }
-export function listenOnce({ maxMs = 9000, graceMs = 4000, startMs = 45000, onLive } = {}) {
+export function listenOnce({ startMs = 45000, leadMs = 700, maxMs = 8500, graceMs = 3500, onLive } = {}) {
   let stop = () => {};
   const done = new Promise((resolve) => {
     let began = performance.now();
+    let started = false;
     let live = false;
     let over = false;
     let alts = [];
@@ -38,6 +40,13 @@ export function listenOnce({ maxMs = 9000, graceMs = 4000, startMs = 45000, onLi
       resolve(alts.length ? { why: null, code: null, alts, conf, ms } : { why, code, alts: [], conf: null, ms });
     };
     const giveUp = () => { finish('timeout'); r.abort(); };
+    const goLive = () => { // 이때부터 말해도 첫 단어가 잘리지 않음
+      if (live || over) return;
+      live = true;
+      began = performance.now();
+      wait(maxMs, () => stop());
+      onLive?.();
+    };
 
     if (!canListen()) { finish('unsupported'); return; }
     try {
@@ -45,11 +54,10 @@ export function listenOnce({ maxMs = 9000, graceMs = 4000, startMs = 45000, onLi
       Object.assign(r, { lang: 'en-US', continuous: false, interimResults: false, maxAlternatives: 5 });
       r.onstart = () => {
         if (live || over) return;
-        live = true;
-        began = performance.now();
-        wait(maxMs, () => stop());
-        onLive?.();
+        started = true;
+        wait(leadMs, goLive);
       };
+      r.onaudiostart = goLive;
       r.onresult = (e) => {
         const heard = readAlts(e.results);
         if (!heard.length) return;
@@ -72,7 +80,7 @@ export function listenOnce({ maxMs = 9000, graceMs = 4000, startMs = 45000, onLi
     }
     // 이미 허용된 마이크라면 허용 창이 없으므로 짧게만 기다림
     globalThis.navigator?.permissions?.query({ name: 'microphone' })
-      .then((p) => { if (p.state === 'granted' && !live && !over) wait(Math.min(startMs, 6000), giveUp); })
+      .then((p) => { if (p.state === 'granted' && !started && !over) wait(Math.min(startMs, 6000), giveUp); })
       .catch(() => {});
   });
   return { done, stop: () => stop() };

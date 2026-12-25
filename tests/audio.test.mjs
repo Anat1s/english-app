@@ -15,24 +15,24 @@ function speaker({ refuse = false } = {}) {
 }
 const open = () => freshImport('../js/audio.js');
 
-test('소리가 끝까지 나오면 참을 돌려준다', async () => {
+test('소리가 끝까지 나오면 끝났다고 알려 준다', async () => {
   const made = speaker();
   const { play } = await open();
   const p = play('a.mp3');
   assert.equal(made[0].src, 'a.mp3');
   made[0].onended();
-  assert.equal(await p, true);
+  assert.equal(await p, 'end');
 });
 
-test('새 소리를 틀면 앞 소리를 기다리던 쪽은 끝난 것으로 안다', async () => {
+test('새 소리를 틀면 앞 소리를 기다리던 쪽은 멈춘 것으로 안다', async () => {
   const made = speaker();
   const { play } = await open();
   const first = play('a.mp3');
   const second = play('b.mp3');
-  assert.equal(await first, false);
+  assert.equal(await first, 'stop');
   assert.equal(made.length, 1, '재생기는 하나만 써서 소리가 겹치지 않음');
   made[0].onended();
-  assert.equal(await second, true);
+  assert.equal(await second, 'end');
 });
 
 test('마이크를 켤 때처럼 멈추라고 하면 바로 멈춘다', async () => {
@@ -40,15 +40,15 @@ test('마이크를 켤 때처럼 멈추라고 하면 바로 멈춘다', async ()
   const { play, stopAudio } = await open();
   const p = play('a.mp3');
   stopAudio();
-  assert.equal(await p, false);
+  assert.equal(await p, 'stop');
   assert.equal(made[0].paused, true);
 });
 
-test('소리를 틀 수 없으면 거짓을 돌려주고 멈추지 않는다', async () => {
+test('소리를 틀 수 없으면 실패했다고 알려 준다', async () => {
   speaker({ refuse: true });
-  assert.equal(await (await open()).play('a.mp3'), false);
+  assert.equal(await (await open()).play('a.mp3'), 'fail');
   const made = speaker();
   const p = (await open()).play('없음.mp3');
   made[0].onerror();
-  assert.equal(await p, false);
+  assert.equal(await p, 'fail');
 });

@@ -35,6 +35,7 @@ function world({ caches: names = {}, online = true } = {}) {
       open: async (name) => cacheOf(name),
       keys: async () => [...store.keys()],
       delete: async (name) => store.delete(name),
+      match: async (r, { cacheName }) => store.get(cacheName)?.get(urlOf(r)),
     },
   };
   ctx.self = Object.assign(ctx, {
@@ -77,7 +78,15 @@ test('이미 있는 파일은 다시 받지 않는다', async () => {
   assert.ok(w.store.get(w.VERSION).delete(gone), 'js/store.js 는 저장 목록에 있어야 함');
   w.fetched.length = 0;
   await w.fire('message', { data: 'fill' });
-  assert.deepEqual(w.fetched, [gone]);
+  assert.deepEqual(w.fetched, [`${gone}?v=${w.VERSION}`], '버전을 붙여서 중간 서버의 옛 복사본을 받지 않게 함');
+});
+
+test('새 버전에 자리를 내준 옛 버전은 지워진 저장소를 다시 만들지 않는다', async () => {
+  const w = world();
+  await w.fire('install');
+  w.store.delete(w.VERSION);
+  assert.equal((await w.fire('fetch', get(`${SCOPE}js/store.js`))).status, 200);
+  assert.deepEqual([...w.store.keys()], []);
 });
 
 test('인터넷이 없을 때 다시 받기를 시켜도 오류로 멈추지 않는다', async () => {

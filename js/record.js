@@ -3,6 +3,16 @@ export const canRecord = () => Boolean(globalThis.MediaRecorder && globalThis.na
 
 const WHY = { NotAllowedError: 'not-allowed', SecurityError: 'not-allowed', NotFoundError: 'no-mic', NotReadableError: 'no-mic' };
 
+// 마이크 허용만 미리 물어봄. 괜찮으면 null, 아니면 까닭
+export async function askMic() {
+  try {
+    (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
+    return null;
+  } catch (e) {
+    return WHY[e?.name] ?? 'failed';
+  }
+}
+
 // 가장 큰 소리를 재 둠 (0~1). 너무 작으면 '소리가 거의 안 들어왔다'고 알려 주려고
 function startMeter(stream) {
   const ctx = new AudioContext();

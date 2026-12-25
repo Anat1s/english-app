@@ -1,7 +1,7 @@
 // 인터넷이 없어도 열리게 파일을 폰에 저장해 둠
 // GAIN LAB과 같은 주소를 나눠 쓰므로 english-app- 으로 시작하는 저장소만 만들고 지움
 // stamp:start 아래 두 값은 node tools/stamp.mjs 가 씀
-const VERSION = 'english-app-8291a78625';
+const VERSION = 'english-app-e85a834f1c';
 const ASSETS = [
   './audio/test/again-slow.mp3',
   './audio/test/again.mp3',
@@ -44,11 +44,23 @@ const ASSETS = [
   './js/app.js',
   './js/audio.js',
   './js/data/mic-test.js',
+  './js/install.js',
   './js/listen.js',
   './js/match.js',
   './js/offline.js',
   './js/record.js',
+  './js/report.js',
+  './js/rescue.js',
+  './js/screens/blocked.js',
+  './js/screens/done.js',
+  './js/screens/record.js',
+  './js/screens/say.js',
+  './js/screens/start.js',
+  './js/screens/voice.js',
+  './js/sentence.js',
+  './js/shell.js',
   './js/store.js',
+  './js/ui.js',
   './manifest.webmanifest',
 ];
 // stamp:end
@@ -61,7 +73,8 @@ async function fill() {
   const cache = await caches.open(VERSION);
   const have = new Set((await cache.keys()).map((r) => r.url));
   await Promise.all(ASSETS.map(at).filter((url) => !have.has(url)).map(async (url) => {
-    const res = await fetch(new Request(url, { cache: 'no-cache' }));
+    // 버전을 붙여 받아서, 중간 서버에 남은 옛 파일과 새 파일이 섞이지 않게 함
+    const res = await fetch(new Request(`${url}?v=${VERSION}`, { cache: 'no-store' }));
     if (!res.ok) throw new Error(`${res.status} ${url}`);
     await cache.put(url, res);
   }));
@@ -85,5 +98,5 @@ self.addEventListener('fetch', (e) => {
   const { request } = e;
   if (request.method !== 'GET' || !request.url.startsWith(START)) return;
   const key = request.mode === 'navigate' ? START : request.url.split(/[?#]/)[0];
-  e.respondWith(caches.open(VERSION).then((c) => c.match(key)).then((hit) => hit || fetch(request)));
+  e.respondWith(caches.match(key, { cacheName: VERSION }).then((hit) => hit || fetch(request)));
 });

@@ -17,7 +17,7 @@ const words = (...alts) => {
   const result = Object.assign(alts.map(([transcript, confidence]) => ({ transcript, confidence })), { isFinal: true });
   return { resultIndex: 0, results: [result] };
 };
-const fast = { maxMs: 60, graceMs: 30, startMs: 60 };
+const fast = { maxMs: 60, graceMs: 30, startMs: 60, leadMs: 5 };
 
 test('받아쓰기가 없는 브라우저를 알아본다', async () => {
   delete globalThis.webkitSpeechRecognition;
@@ -62,7 +62,7 @@ test('마이크가 아예 켜지지 않아도 정해진 시간 안에 돌아온�
 
 test('허용 창을 읽는 동안은 말하는 시간으로 세지 않는다', async () => {
   phone((r) => { setTimeout(() => { r.onstart(); r.onresult(words(['hi', 1])); r.onend(); }, 120); });
-  const heard = await listenOnce({ maxMs: 40, graceMs: 20, startMs: 1000 }).done;
+  const heard = await listenOnce({ maxMs: 40, graceMs: 20, startMs: 1000, leadMs: 5 }).done;
   assert.deepEqual(heard.alts, ['hi']);
 });
 
@@ -115,9 +115,20 @@ test('시작부터 실패해도 멈추지 않고 까닭을 돌려준다', async 
   assert.equal((await listenOnce(fast).done).why, 'failed');
 });
 
-test('마이크가 켜진 순간을 한 번만 알려 준다', async () => {
+test('준비만 됐을 때가 아니라 마이크에 소리가 들어오기 시작할 때 말하라고 알린다', async () => {
+  const log = [];
+  phone((r) => {
+    r.onstart();
+    setTimeout(() => { log.push('마이크 켜짐'); r.onaudiostart(); r.onsoundstart?.(); }, 60);
+    setTimeout(() => { r.onresult(words(['hi', 1])); r.onend(); }, 90);
+  });
+  await listenOnce({ onLive: () => log.push('말하세요') }).done;
+  assert.deepEqual(log, ['마이크 켜짐', '말하세요']);
+});
+
+test('마이크가 켜졌다는 신호를 안 주는 폰에서도 잠시 뒤 말하라고 알린다', async () => {
   let live = 0;
-  phone((r) => { r.onstart(); r.onstart(); r.onresult(words(['hi', 1])); r.onend(); });
-  await listenOnce({ ...fast, onLive: () => { live++; } }).done;
+  phone((r) => { r.onstart(); setTimeout(() => { r.onresult(words(['hi', 1])); r.onend(); }, 60); });
+  await listenOnce({ leadMs: 20, onLive: () => { live++; } }).done;
   assert.equal(live, 1);
 });

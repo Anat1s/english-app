@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canRecord, recordOnce } from '../js/record.js';
+import { askMic, canRecord, recordOnce } from '../js/record.js';
 
 // 마이크와 녹음 기능을 흉내 냄. samples 는 마이크에 들어온 소리 크기
 function phone({ samples = 0.3, refuse = null, chunk = 'x'.repeat(2000) } = {}) {
@@ -83,4 +83,12 @@ test('마이크가 켜지기 전에 멈춤을 눌러도 마이크가 켜진 채 
   const r = await job.done;
   assert.equal(r.why, 'no-speech');
   assert.ok(!log.includes('mic-on') || log.includes('mic-off'));
+});
+
+test('시작할 때 마이크 허용만 묻고 마이크는 바로 끈다', async () => {
+  const log = phone();
+  assert.equal(await askMic(), null);
+  assert.deepEqual(log, ['mic-on', 'mic-off']);
+  phone({ refuse: 'NotAllowedError' });
+  assert.equal(await askMic(), 'not-allowed');
 });
