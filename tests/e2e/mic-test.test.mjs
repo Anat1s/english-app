@@ -135,7 +135,7 @@ for (const size of [[344, 882], [900, 980]]) {
 
     await sees('어떤 목소리로 배울까요?');
     assert.equal(await page.evaluate(() => window.kept.size), 0, '화면을 떠나면 녹음이 남지 않음');
-    assert.equal(await button('이 목소리로 정하기').isDisabled(), true);
+    assert.equal(await button('이 목소리로 정하기').count(), 0);
     await page.getByRole('radio', { name: '여자 2' }).click();
     await press('천천히');
     await page.getByRole('radio', { name: '남자 3' }).click();
@@ -391,6 +391,105 @@ test('마이크를 막으면 푸는 방법을 알려 주고, 마이크 없이도
   assert.equal(await button('다시 해 보기').count(), 1);
   await press('마이크 없이 목소리만 고르기');
   await sees('어떤 목소리로 배울까요?');
+});
+
+// 목소리 화면으로 바로 감
+async function openVoices(more) {
+  const at = await open({ mic: false, ...more });
+  await at.press('시작하기');
+  await at.press('마이크 없이 목소리만 고르기');
+  await at.sees('어떤 목소리로 배울까요?');
+  return { ...at, voice: (name) => at.page.getByRole('radio', { name, exact: true }), picks: async () => (await saved(at.page)).test.voice };
+}
+
+test('고른 목소리를 취소할 수 있고, 취소하면 나오던 소리도 멈춘다', async () => {
+  const { page, button, press, voice, picks } = await openVoices();
+  await voice('여자 2').click();
+  await voice('남자 1').click();
+  await page.locator('.playing').waitFor();
+  assert.deepEqual(await picks(), { f: 'f2', m: 'm1' });
+
+  await press('남자 1 취소');
+  assert.deepEqual(await picks(), { f: 'f2', m: null });
+  assert.equal(await voice('남자 1').getAttribute('aria-checked'), 'false');
+  assert.equal(await button('남자 1 취소').count(), 0);
+  assert.equal(await page.locator('.playing').count(), 0);
+  assert.equal(await page.evaluate(() => window.players.at(-1).paused), true);
+
+  await page.reload();
+  assert.equal(await voice('여자 2').getAttribute('aria-checked'), 'true');
+  assert.equal(await voice('남자 1').getAttribute('aria-checked'), 'false');
+});
+
+test('고른 목소리를 다시 누르면 취소되지 않고 다시 들려준다', async () => {
+  const { page, voice, picks, rest } = await openVoices();
+  await voice('여자 2').click();
+  await page.waitForFunction(() => window.players.at(-1).ended);
+  await rest();
+  await voice('여자 2').click();
+  await page.locator('.playing').waitFor();
+  assert.deepEqual(await picks(), { f: 'f2', m: null });
+});
+
+test('하나만 고르거나 모두 취소해도 결과로 넘어가고, 거기서 다시 고를 수 있다', async () => {
+  const { press, voice, sees, picks } = await openVoices();
+  await voice('여자 2').click();
+  await press('여자 2만 쓰기');
+  await sees('고른 목소리: 여자 2');
+  await press('목소리 고르기');
+  await press('여자 2 취소');
+  await press('나중에 고르기');
+  await sees('고른 목소리: 아직 없음');
+  assert.deepEqual(await picks(), { f: null, m: null });
+});
+
+for (const size of [[344, 720], [344, 882], [900, 980]]) {
+  test(`목소리를 고르고 취소해도 버튼이 움직이지 않고, 다시 고르기가 바로 보인다 (${size.join('x')})`, async () => {
+    const { page, button, press, voice, sees } = await openVoices({ size });
+    const places = () => page.locator('[role=radio], .side > .btn').evaluateAll((all) => all.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round).join();
+    }));
+    const seen = async (name) => { const { y, height } = await button(name).boundingBox(); return y >= 0 && y + height <= size[1]; };
+    const still = await places();
+    assert.equal(still.length, 7);
+    assert.ok(await page.evaluate(() => document.querySelector('.page').offsetHeight >= innerHeight), '화면을 꽉 채움');
+    await voice('여자 2').click();
+    assert.deepEqual(await places(), still);
+    await voice('남자 3').click();
+    assert.deepEqual(await places(), still);
+    assert.ok(await seen('이 목소리로 정하기'));
+    assert.ok((await button('여자 2 취소').boundingBox()).height >= 40);
+    await press('여자 2 취소');
+    assert.deepEqual(await places(), still);
+    await voice('여자 1').click();
+    await press('이 목소리로 정하기');
+    await sees('고른 목소리: 여자 1, 남자 3');
+    assert.ok(await seen('목소리 다시 고르기'));
+    assert.ok(await seen('결과 복사하기'));
+  });
+}
+
+test('테두리만 있는 큰 버튼도 누르고 있는 동안 글자가 보인다', async () => {
+  const { page, button } = await openVoices();
+  await button('나중에 고르기').hover();
+  await page.mouse.down();
+  const [text, back] = await button('나중에 고르기').evaluate((el) => { const s = getComputedStyle(el); return [s.color, s.backgroundColor]; });
+  assert.notEqual(text, back);
+});
+
+test('버튼을 누른 뒤에도 키보드와 화면 읽기가 그 목소리에 머문다', async () => {
+  const { page, button, voice, picks } = await openVoices();
+  const enter = async (el) => { await page.waitForTimeout(360); await el.focus(); await page.keyboard.press('Enter'); };
+  const at = () => page.evaluate(() => document.activeElement.textContent.trim());
+  await enter(voice('여자 1'));
+  await enter(voice('남자 2'));
+  assert.equal(await at(), '남자 2');
+  await enter(button('남자 2 취소'));
+  assert.deepEqual(await picks(), { f: 'f1', m: null });
+  assert.equal(await at(), '남자 2');
+  await enter(button('천천히'));
+  assert.equal(await at(), '천천히');
 });
 
 test('받아쓰기가 없는 브라우저에서는 크롬으로 열라고 알려 준다', async () => {

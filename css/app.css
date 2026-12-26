@@ -111,6 +111,7 @@ mark {
 .big { min-height: 66px; font-size: 19px; background: var(--main); border-color: var(--main); color: var(--on-main); }
 .big:active { background: var(--main); opacity: .85; }
 .soft { background: transparent; color: var(--ink); border-color: var(--line); }
+.soft:active { background: var(--card); opacity: 1; }
 .live, .live:active { background: var(--mark); border-color: var(--mark); color: var(--on-mark); opacity: 1; }
 .text { width: auto; min-height: 48px; border-color: transparent; color: var(--soft); font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
 .main > .text { align-self: flex-start; padding-left: 0; }
@@ -138,7 +139,9 @@ mark {
 
 /* 목소리 고르기 */
 .sample { font-size: 23px; line-height: 1.4; font-weight: 600; }
-.voices { display: flex; gap: 8px; }
+.voices { display: flex; gap: 8px; margin-bottom: -8px; }
+.choice { flex: 1; min-width: 0; min-height: 124px; } /* 취소 자리를 늘 비워 둬서, 고르거나 취소해도 다른 버튼이 움직이지 않음 */
+.choice .text { width: 100%; min-height: 40px; padding: 0; }
 .pick { flex-direction: column; gap: 4px; min-height: 84px; }
 .pick[aria-checked='true'] { border-color: var(--main); border-width: 2.5px; }
 .playing .icon { animation: beat .7s ease-in-out infinite alternate; }
@@ -148,6 +151,7 @@ mark {
 .part[aria-pressed='true'] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 
 /* 결과 */
+.result .main > .text { margin-top: -12px; } /* 바로 위의 '고른 목소리'에 붙임 */
 .list { list-style: none; padding: 0; display: flex; flex-direction: column; }
 .list li { display: flex; flex-direction: column; gap: 2px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 18px; line-height: 1.5; }
 .list small { font-size: 14.5px; color: var(--soft); }

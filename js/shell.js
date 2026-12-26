@@ -16,9 +16,14 @@ export function render() {
   root.innerHTML = (updated ? `<div class="bar"><span>새 버전이 있어요.</span>${button('reload', '새로 열기', { kind: 'text' })}</div>` : '') + now.view();
   const text = now.say?.() ?? '';
   if (live.textContent !== text) live.textContent = text;
-  // 다시 그려도 누르고 있던 버튼(큰 버튼은 이름이 바뀌어도 그 자리)을 계속 가리킴
-  const same = held?.dataset?.act && (root.querySelector(`[data-act="${held.dataset.act}"]`) ?? (held.classList.contains('big') ? root.querySelector('.big') : null));
-  same?.focus({ preventScroll: true });
+  // 다시 그려도 누르고 있던 버튼을 계속 가리킴. 하는 일이 같은 버튼이 여럿이면 data-id 로 구분하고,
+  // 그 버튼이 없어졌으면 data-id 가 같은 다른 버튼으로 감. 큰 버튼은 이름이 바뀌어도 그 자리
+  const { act, id } = held?.dataset ?? {};
+  if (!act) return;
+  const own = id ? `[data-id="${id}"]` : '';
+  const near = own || (held.classList.contains('big') ? '.big' : '');
+  const same = root.querySelector(`[data-act="${act}"]${own}`) ?? (near && root.querySelector(near));
+  if (same) same.focus({ preventScroll: true });
 }
 
 function enter() {

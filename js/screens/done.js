@@ -60,13 +60,14 @@ export default function done({ render, go }) {
           <h1 tabindex="-1">폰이 ${SENTENCES.length}문장 중 ${r.passed}문장을 알아들었어요</h1>
           <p>${ADVICE[r.mode]} 어떤 방식으로 할지는 언제든 바꿀 수 있어요.</p>
           <p>고른 목소리: ${esc([f, m].map(voiceLabel).filter(Boolean).join(', ') || '아직 없음')}</p>
+          ${button('voices', f && m ? '목소리 다시 고르기' : '목소리 고르기', { kind: 'text' })}
           ${r.left.length ? button('left', `남은 문장 ${r.left.length}개 하기`) : ''}
           ${button('copy', '결과 복사하기', { kind: 'big', pic: 'copy' })}
           ${copied === true ? '<p>복사했어요. 클로드와 이야기하던 곳에 붙여 넣어 주세요.</p>' : ''}
           ${copied === false ? `<p>자동으로 복사하지 못했어요. 아래 글을 길게 눌러 모두 복사해 주세요.</p><textarea readonly rows="8">${esc(text)}</textarea>` : ''}`,
         side: `
           <ol class="list">${SENTENCES.map(line).join('')}</ol>
-          <div class="pair">${button('voices', '목소리 다시 고르기', { kind: 'text' })}${button('again', sure ? '정말 처음부터 할까요?' : '처음부터 다시', { kind: 'text' })}</div>`,
+          ${button('again', sure ? '정말 처음부터 할까요?' : '처음부터 다시', { kind: 'text' })}`,
       });
     },
   };
