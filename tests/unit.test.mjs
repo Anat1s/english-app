@@ -16,6 +16,7 @@ const find = (id) => all.find((s) => s.id === id) ?? assert.fail(`없는 문장:
 const mine = (d) => d.talk.lines.filter((l) => l.say);
 const theirs = (d) => d.talk.lines.filter((l) => l.app);
 const puzzle = (p) => p.en.map(([text]) => text).join(' ');
+const KNOWN_BY_ALL = { fine: '괜찮은' }; // 가르치지 않았지만 누구나 먼저 떠올리는 대답
 
 test('다섯 날이고, 나흘은 단어 8개와 문법 한 가지와 문장 3개를 배운다', () => {
   assert.deepEqual(days.map((d) => d.day), [1, 2, 3, 4, 5]);
@@ -105,14 +106,86 @@ test('영어에 나오는 말은 모두 배웠거나 바로 옆에 뜻이 있다
     assert.deepEqual(unknown, [], `${where}: ${text}`);
   };
   for (const d of days) {
-    Object.keys(d.known ?? {}).forEach(learn);
+    for (const w of Object.keys({ ...d.known, ...d.names })) learn(w);
     (d.words ?? []).forEach((w) => learn(w.en));
     for (const w of d.words ?? []) check(w.pair.en, `${d.day}일차 짝`);
     for (const s of items(d)) check(s.en, `${d.day}일차 문장`);
     for (const p of d.grammar ? [d.grammar.compare, ...d.grammar.puzzles] : []) check(puzzle(p), `${d.day}일차 블록`);
     for (const l of theirs(d)) check(l.app, `${d.day}일차 대화`, l.gloss);
-    for (const f of d.write.frames) for (const idea of f.ideas) check(f.en.replace('___', idea), `${d.day}일차 쓰기`);
+    for (const l of mine(d)) for (const a of l.also ?? []) check(a, `${d.day}일차 다른 대답`, KNOWN_BY_ALL);
+    const heard = Object.assign({}, ...theirs(d).map((l) => l.gloss)); // 쓰기는 대화 뒤에 하므로 대화에서 본 말도 앎
+    for (const f of d.write.frames) for (const idea of f.ideas) check(f.en.replace('___', idea), `${d.day}일차 쓰기`, heard);
   }
+});
+
+test('이름과 나라 이름만 names 에 따로 둔다', () => {
+  for (const n of days.flatMap((d) => Object.keys(d.names ?? {}))) assert.match(n, /^[A-Z][a-z]+$/, n);
+});
+
+test('우리말 뜻만 보고 말해야 하므로, 뜻이 똑같은 문장이나 단어가 없다', () => {
+  for (const list of [all, lessons.flatMap((d) => d.words)]) {
+    const kos = list.map((s) => s.ko);
+    assert.deepEqual(kos.filter((k, i) => kos.indexOf(k) !== i), []);
+  }
+});
+
+test("문장과 대화의 뜻에는 '당신'이라는 어색한 말을 쓰지 않는다", () => {
+  const kos = [...all.map((s) => s.ko), ...days.flatMap((d) => d.talk.lines.map((l) => l.ko ?? '')),
+    ...lessons.flatMap((d) => d.grammar.puzzles.map((p) => p.ko))];
+  assert.deepEqual(kos.filter((k) => k.includes('당신')), []);
+});
+
+test("블록에서 my, your 는 '누구의'라고 적는다", () => {
+  const blocks = lessons.flatMap((d) => [...d.grammar.compare.en, ...d.grammar.puzzles.flatMap((p) => p.en)]);
+  const owners = blocks.filter(([text]) => /^(my|your)$/i.test(text));
+  assert.ok(owners.length >= 3);
+  for (const [text, , label] of owners) assert.equal(label, '누구의', text);
+});
+
+test('대화에서 다르게 대답해도 되는 말은 모범 답과 다르고, 그렇게 말하면 통과한다', () => {
+  for (const l of days.flatMap(mine)) {
+    const model = find(l.say);
+    for (const a of l.also ?? []) {
+      assert.equal(compare(model, [a]).ok, false, `${a} 는 이미 통과함`);
+      assert.equal(compare({ en: a, core: a }, [`${a} pizza`]).ok, true, a);
+    }
+    if (l.ko) assert.match(l.ko, KOREAN);
+    if (model.open) assert.ok(l.also?.length, `${model.en} 은 내 말로 대답하는 자리라 다른 대답도 받아야 함`);
+  }
+});
+
+test('잘 지내냐는 인사에는 I am fine 이나 Good 이라고만 해도 통과한다', () => {
+  const asked = days.flatMap((d) => d.talk.lines.filter((l, i, lines) => lines[i - 1]?.app?.includes('How are you')));
+  assert.ok(asked.length >= 1);
+  for (const l of asked) {
+    for (const said of ["I'm fine", 'Good', "I'm fine thank you and you"]) {
+      assert.ok([find(l.say).core, ...(l.also ?? [])].some((en) => compare({ en, core: en }, [said]).ok), said);
+    }
+  }
+});
+
+test('And you? 는 I 로 시작한 말 바로 뒤에만 붙는다 (My name is Sam. And you? 는 어색함)', () => {
+  const asks = days.flatMap(theirs).filter((l) => l.app.includes('And you?'));
+  assert.ok(asks.length >= 1);
+  for (const l of asks) assert.match(l.app, /(^|[.!?] )(I|I'm) [^.!?]+\. And you\?/, l.app);
+});
+
+test('내 말로 바꿔 답한 뒤에는, 무슨 말을 넣었어도 이어지는 말로 받는다', () => {
+  for (const { talk: { lines } } of days) {
+    lines.forEach((l, i) => {
+      const model = l.say && find(l.say);
+      if (!model?.open) return;
+      const reply = tokens(lines[i + 1].app);
+      const tied = [...tokens(model.open), 'it', 'they', 'them'].filter((t) => reply.includes(t));
+      assert.deepEqual(tied, [], lines[i + 1].app);
+    });
+  }
+});
+
+test('묻는 문장을 만드는 설명은 상대방에게 물을 때라고 밝힌다 (he, she 는 Does 라서)', () => {
+  const asks = lessons.filter((d) => /^Do /.test(d.frame));
+  assert.ok(asks.length >= 1);
+  for (const d of asks) assert.match(d.grammar.title, /상대방/);
 });
 
 test('대화에서 처음 보는 말은 하루에 네 개까지다', () => {

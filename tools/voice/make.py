@@ -54,7 +54,7 @@ def main(model, voices, out):
     speak = Kokoro(model, voices)
     to_phonemes = en.G2P(trf=False, british=False, fallback=None)
     for job in json.load(sys.stdin):
-        phonemes, _ = to_phonemes(job["text"])
+        phonemes, _ = to_phonemes(job["say"])
         for speed, tail in ((1.0, ""), (SLOW, "-slow")):
             wave, rate = speak.create(phonemes, voice=job["voice"], speed=speed, is_phonemes=True)
             assert rate == RATE
