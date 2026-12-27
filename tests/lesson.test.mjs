@@ -111,6 +111,17 @@ test('막힌 문장은 다음 날, 건너뛴 문장은 다음 복습에 먼저 �
   assert.equal(asked(play(s, 2, addDays(START, 1)))[0], 'drink-coffee');
 });
 
+test('몸풀기나 바꿔 말하기에서 막히거나 건너뛴 문장도, 복습에서 말하면 다음 간격으로 넘어간다', () => {
+  const s = fresh();
+  const stuck = { 'like-coffee': 'skip', 'watch-movies': 'miss', 'drink-tea': 'skip' };
+  play(s, 1, START, (now, goal) => ({ how: stuck[goal.id] ?? 'pass', recalled: true }));
+  const next = addDays(START, 1);
+  const review = asked(play(s, 2, next));
+  assert.deepEqual(review.slice(0, 2).sort(), ['drink-tea', 'like-coffee'], '건너뛴 문장이 먼저');
+  assert.ok(review.includes('watch-movies'));
+  for (const id in stuck) assert.deepEqual([s.items[id].due, s.items[id].skip], [addDays(next, 3), false], id);
+});
+
 test('중간에 닫았다 열면 같은 할 일부터 이어지고, 하던 기록이 남는다', () => {
   const s = fresh();
   play(s, 1, START, perfect, 7);
@@ -177,6 +188,17 @@ test('단어가 많이 밀렸을 때는 복습할 문장에 없는 단어를 먼
   for (const id of ['watch', 'books', 'read', 'tea', 'good', 'too', 'work', 'dogs', 'sports', 'play', 'phone', 'number', 'song', 'family', 'friend', 'best']) {
     assert.ok(asked(did).includes(id), id);
   }
+});
+
+test('건너뛴 단어는 복습할 문장에 들어 있고 단어가 많이 밀렸어도 빠지지 않는다', () => {
+  const s = fresh();
+  for (const n of [1, 2, 3, 4]) play(s, n, addDays(START, n - 1));
+  s.items.music.skip = true;
+  begin(s, 0, addDays(START, 60));
+  const { queue } = s.lessons[0];
+  assert.ok(queue.includes('like-music'));
+  assert.equal(queue.filter(wordOf)[0], 'music');
+  assert.equal(queue.length, 8 + 15);
 });
 
 test('수업을 마치면 날짜와 한 일이 남고, 다시 해도 처음 마친 날은 그대로다', () => {

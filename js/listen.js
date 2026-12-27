@@ -22,6 +22,7 @@ function readAlts(results) {
 // quickMs: 켜지고 이 안에 못 들었다고 하면 폰이 덜 준비된 것으로 보고, restMs 뒤에 한 번만 다시 켬
 // onLive: 이제 말해도 됨, onWait: 다시 켜는 중, onEnd: 폰이 다 듣고 글로 바꾸는 중
 // done -> { why: null, alts, conf, ms, again } 또는 { why: 까닭, code: 폰이 준 말, alts: [], again }. again 은 다시 켰는지
+// 까닭 stopped 는 마이크가 켜지기 전에 그만둔 것
 export function listenOnce({ startMs = 45000, leadMs = 1500, maxMs = 8000, graceMs = 3500, quickMs = 1200, restMs = 250, onLive, onWait, onEnd } = {}) {
   let stop = () => {};
   const done = new Promise((resolve) => {
@@ -87,21 +88,21 @@ export function listenOnce({ startMs = 45000, leadMs = 1500, maxMs = 8000, grace
       r.onend = on(() => heardNothing(code));
       wait(startMs, giveUp);
       try { r.start(); } catch (e) { finish('failed', e.name); }
+      // 이미 허용된 마이크라면 허용 창이 없으므로 짧게만 기다림
+      globalThis.navigator?.permissions?.query({ name: 'microphone' })
+        .then((p) => { if (p.state === 'granted' && r === mine && !started && !live && !over) wait(Math.min(startMs, 6000), giveUp); })
+        .catch(() => {});
     }
 
     if (!canListen()) { finish('unsupported'); return; }
     stop = () => {
       if (over || alts.length) return;
+      if (!live) { finish('stopped'); r?.abort(); return; }
       asked = true;
-      if (!r) { finish('no-speech'); return; }
       wait(graceMs, giveUp);
       r.stop();
     };
     open();
-    // 이미 허용된 마이크라면 허용 창이 없으므로 짧게만 기다림
-    globalThis.navigator?.permissions?.query({ name: 'microphone' })
-      .then((p) => { if (p.state === 'granted' && r && !started && !over) wait(Math.min(startMs, 6000), giveUp); })
-      .catch(() => {});
   });
   return { done, stop: () => stop() };
 }

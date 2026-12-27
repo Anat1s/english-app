@@ -239,11 +239,11 @@ test('다섯째 날에는 여덟 번 주고받으며 나흘 동안 배운 말을
   for (const d of lessons) assert.ok(items(d).some((s) => said.includes(s.id)), `${d.day}일차에 배운 말이 없음`);
 });
 
-test('한 줄 쓰기는 그날 문장 틀에 빈칸이 하나 있다', () => {
+test('한 줄 쓰기는 그날 문장 틀의 맨 끝에 빈칸이 하나 있다', () => {
   for (const d of days) {
     assert.match(d.write.ko, KOREAN);
     for (const f of d.write.frames) {
-      assert.equal(f.en.split('___').length, 2, f.en);
+      assert.match(f.en, /^[^_]+___[.?]$/, f.en); // js/write.js 와 js/parts/write.js 가 맨 끝으로 보고 자름
       assert.ok(f.ideas.length >= 3, `${d.day}일차 예시`);
     }
   }

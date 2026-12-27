@@ -76,7 +76,7 @@ function fakes({ base, state }) {
           this.onresult?.({ results: [alts] });
           this.onend?.();
         }, turn.after ?? 40);
-      }, 10);
+      }, turn.wait ?? 10); // wait 는 마이크가 켜지는 데 걸리는 시간
     }
     stop() { // 말이 들어오기 전에 멈추면 들은 말 없이 끝남. hang 은 멈추라고 해도 대답이 없는 폰
       if (this.turn?.hang) return;
@@ -164,10 +164,12 @@ export async function until(page, check, arg, ms = 5000) {
   }
 }
 
+// 다른 앱으로 감(true), 돌아옴(false)
+export const hide = (page, hidden) => page.evaluate((value) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, value });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
 // 다른 앱에 잠깐 다녀옴
-export const away = (page) => page.evaluate(() => {
-  for (const hidden of [true, false]) {
-    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }
-});
+export async function away(page) { await hide(page, true); await hide(page, false); }
+// 마이크에 소리가 또렷하게 들어온 것으로 함
+export const loud = (page) => page.evaluate(() => { AnalyserNode.prototype.getFloatTimeDomainData = (wave) => wave.fill(0.5); });

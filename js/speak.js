@@ -48,7 +48,7 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
   let over = null; // pass 통함, miss 두 번 다 안 됨, skip 지금은 말 못 함
   let hushed = false; // 소리가 거의 없는 녹음을 한 번 돌려보냈는지
   let take = null; // 녹음한 내 소리
-  let fresh = false; // 방금 나온 결과면 형광펜이 그어지는 움직임을 보여 줌
+  let fresh = false; // 방금 나온 결과를 그리는 중이면 형광펜이 그어지는 움직임을 보여 줌
   let job = null;
 
   const told = () => level === hints.length - 1; // 힌트로 문장을 다 봤는지
@@ -56,27 +56,29 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
   const way = () => (load().prefs.mode === 'record' || !canHear() ? 'record' : 'listen');
   const log = (tried) => update((s) => keep(s, { date: dayKey(), kind, id: goal.id, way: 'listen', ok: false, heard: '', why: null, code: null, ms: 0, conf: null, ...tried }, goal));
 
+  // 눌러서 듣는 소리. 못 틀면 알려 줌
   async function hear(name, src) {
     problem = null;
-    fresh = false;
     const how = await player.play(name, src);
     if (how === 'next') return;
     if (how === 'fail') problem = 'sound';
     render();
   }
-  const original = () => hear('hear', clip(goal.en));
+  // 저절로 나오는 소리. 못 틀어도 안내 글을 가리지 않음
+  async function play(src) {
+    if ((await player.play('hear', src)) !== 'next') render();
+  }
 
   function finish(how) {
     over = how;
     render();
-    if (how === 'miss' || (goal.hidden && echo)) original(); // 말한 뒤에 바른 소리를 한 번 더
+    if (how === 'miss' || (goal.hidden && echo)) play(clip(goal.en)); // 말한 뒤에 바른 소리를 한 번 더
     onOver(how);
   }
 
   async function speak() {
     stopAudio();
     problem = null;
-    fresh = false;
     drop();
     phase = 'starting';
     render();
@@ -93,13 +95,14 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
   async function heard(got) {
     let { why } = got;
     if (why === 'not-allowed' && (await askMic()) === null) why = 'service'; // 마이크는 되는데 받아쓰기만 막힘
+    if (!here()) return;
+    phase = 'idle';
+    if (why === 'stopped') { render(); return; }
     silent = why === 'timeout' || why === 'failed' ? silent + 1 : 0;
     if (silent >= 2) why = 'service';
     if (why === 'service' || why === 'network') { deafUntil = performance.now() + REST; silent = 0; }
     const r = why ? null : hears(goal, got.alts);
     log({ ok: Boolean(r?.ok), heard: r?.heard ?? '', why, code: got.code, ms: got.ms, conf: got.conf, ...(got.again && { again: true }) });
-    if (!here()) return;
-    phase = 'idle';
     problem = why;
     if (!r) { render(); return; }
     tries += 1;
@@ -109,11 +112,13 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
     if (r.ok) finish('pass');
     else if (tries >= TRIES) finish('miss');
     else render();
+    fresh = false;
   }
 
   function recorded(got) {
     if (!here()) { if (got.url) forget(got.url); return; }
     phase = 'idle';
+    if (got.why === 'stopped') { render(); return; }
     problem = got.why;
     if (got.why) log({ way: 'record', why: got.why, code: got.code });
     else if (got.peak < QUIET && !hushed) {
@@ -123,6 +128,7 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
       log({ way: 'record', why: 'quiet', ms: got.ms });
     } else {
       take = got;
+      last = null; // 앞에서 받아쓴 것은 이 녹음과 상관없음
       both();
       return;
     }
@@ -145,7 +151,7 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
     retry: speak,
     back() { problem = null; render(); },
     stop() { if (phase === 'live' && way() === 'listen') { phase = 'writing'; render(); } job?.stop(); },
-    hear: original,
+    hear: () => hear('hear', clip(goal.en)),
     slow: () => hear('slow', clip(goal.en, true)),
     mine: () => hear('mine', take.url),
     good() { log({ way: 'record', ok: true, ms: take.ms }); over = 'pass'; onOver('good'); },
@@ -156,8 +162,10 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
       render();
     },
     skip() {
+      const known = seen(); // 이미 다 본 문장이면 바로 넘어감
+      problem = null;
       over = 'skip';
-      if (goal.hidden && !open.every(Boolean)) render(); else onOver('skip');
+      if (known) onOver('skip'); else render();
     },
   };
 
@@ -207,17 +215,17 @@ export function createSpeak({ goal, kind, lead, echo = true, player, render, her
     get seen() { return seen(); },
     // 다르게 대답해서 통했으면 말한 그대로
     get said() { return over === 'pass' && last?.other ? esc(spoken(last.heard)) : null; },
-    // 처음 나올 때 들려줄 소리
-    play: (src) => player.play('hear', src).then((how) => { if (how !== 'next') render(); }),
+    hear,
+    play,
     line: () => line(words, {
       shown: seen() ? words.map(() => true) : open,
       heard: last && phase === 'idle' && !last.other ? last.words.map((w) => w.heard) : null,
       free: last?.words.map((w) => w.open),
     }),
     text: () => note().filter(Boolean).join(' '),
-    // trouble: 화면이 따로 알려 줄 말, extra: 맨 아래에 더 놓을 버튼
-    side({ trouble = null, extra = '' } = {}) {
-      const [first, said, then] = trouble && phase === 'idle' && !last ? [trouble] : note();
+    // extra: 맨 아래에 더 놓을 버튼
+    side({ extra = '' } = {}) {
+      const [first, said, then] = note();
       return `
         <div class="note"><p>${esc(first)}</p>${said ? `<p class="heard" lang="en">${esc(said)}</p>` : ''}${then ? `<p>${esc(then)}</p>` : ''}</div>
         ${row()}

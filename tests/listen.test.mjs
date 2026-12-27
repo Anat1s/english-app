@@ -89,11 +89,25 @@ test('시간이 다 됐을 때 멈추라고 하면 그때까지 들은 말을 �
 });
 
 test('말을 마쳤다고 누르면 바로 멈추고 결과를 받는다', async () => {
-  phone((r) => { r.onStop = () => { r.onresult(words(['how much is this', 0.8])); r.onend(); }; r.onstart(); });
+  phone((r) => { r.onStop = () => { r.onresult(words(['how much is this', 0.8])); r.onend(); }; r.onstart(); r.onaudiostart(); });
   const job = listenOnce({ maxMs: 5000, graceMs: 30 });
   await new Promise((ok) => setTimeout(ok, 5));
   job.stop();
   assert.deepEqual((await job.done).alts, ['how much is this']);
+});
+
+test('마이크가 켜지기 전에 멈추면 바로 그만두고, 늦게 켜졌다는 신호는 무시한다', async () => {
+  let live = 0;
+  const log = phone((r) => { setTimeout(() => { r.onstart(); r.onaudiostart(); }, 20); });
+  const job = listenOnce({ onLive: () => { live++; } });
+  await new Promise((ok) => setTimeout(ok, 5));
+  const t = performance.now();
+  job.stop();
+  assert.equal((await job.done).why, 'stopped');
+  assert.ok(performance.now() - t < 15);
+  await new Promise((ok) => setTimeout(ok, 40));
+  assert.equal(live, 0);
+  assert.deepEqual(log, ['start', 'abort']);
 });
 
 test('마이크가 막혀 있거나 인터넷이 없으면 까닭을 알려 준다', async () => {
@@ -215,7 +229,7 @@ test('다시 켜기를 기다리는 사이에 멈추면 바로 끝난다', async
   await new Promise((ok) => setTimeout(ok, 20));
   const t = performance.now();
   job.stop();
-  assert.equal((await job.done).why, 'no-speech');
+  assert.equal((await job.done).why, 'stopped');
   assert.ok(performance.now() - t < 50);
   await new Promise((ok) => setTimeout(ok, 230));
   assert.deepEqual(log, ['start']);
@@ -226,4 +240,22 @@ test('소리는 들었는데 말로 못 알아들은 것을 구분하고, 그때
   const heard = await listenOnce(fast).done;
   assert.deepEqual([heard.why, heard.code], ['no-speech', 'nomatch']);
   assert.deepEqual(log, ['start']);
+});
+
+test('이미 허용된 마이크가 대답하지 않으면, 저절로 다시 켠 뒤에도 6초만 기다린다', async (t) => {
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { permissions: { query: async () => ({ state: 'granted' }) } } });
+  t.after(() => { delete globalThis.navigator; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const quiet of [1, 2]) { // 처음부터 조용한 폰, 다시 켠 뒤에 조용한 폰
+    let turn = 0;
+    const log = phone((r) => { if (++turn < quiet) { r.onerror({ error: 'no-speech' }); r.onend(); } });
+    let why = null;
+    listenOnce().done.then((heard) => { why = heard.why; });
+    const pass = async (ms) => { for (let i = 0; i < ms; i += 50) { t.mock.timers.tick(50); await new Promise((ok) => setImmediate(ok)); } };
+    await pass(5500);
+    assert.equal(why, null);
+    await pass(1000);
+    assert.equal(why, 'timeout', `${quiet}번째로 켠 마이크`);
+    assert.equal(log.filter((x) => x === 'start').length, quiet);
+  }
 });

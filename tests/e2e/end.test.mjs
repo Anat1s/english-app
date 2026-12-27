@@ -43,6 +43,8 @@ test('예시 말을 누르면 빈칸에 들어가고, 그 문장은 들을 수�
   await press('천천히');
   await sees('소리 내어 한 번 읽어 보세요.');
   assert.equal((await sounds()).at(-1), 'i-like-tea-slow');
+  await press('다시 쓰기');
+  assert.equal(await page.evaluate(() => window.players[0].paused), true, '다시 쓰는 동안에는 소리를 멈춤');
 });
 
 test('키보드의 완료 단추를 눌러도 다 쓴 것이 된다', async () => {
@@ -83,6 +85,29 @@ test('배운 말의 철자가 다르면 물어보고, 고칠지 그대로 둘지
   await press('아니요, 그대로 둘게요');
   await sees('내가 쓴 문장');
   assert.equal(await line(), 'I like musik.');
+});
+
+test('쓴 문장의 소리를 못 틀었어도, 다시 쓸 때는 쓰는 법을 알려 준다', async () => {
+  const { page, blank, press, sees } = await write(1, { serviceWorkers: 'block' });
+  await page.route('**/*.mp3', (r) => r.abort());
+  await press('tea');
+  await press('다 썼어요');
+  await sees('소리를 틀지 못했어요');
+  await press('다시 쓰기');
+  await blank.fill('');
+  await press('다 썼어요');
+  await sees('빈칸에 들어갈 말을 써 주세요.');
+});
+
+test('한 줄을 쓰는 동안 새 버전이 와도 쓰던 칸을 건드리지 않고, 홈에서 알려 준다', async () => {
+  const { page, blank, press, sees } = await write(1);
+  await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30000 });
+  await page.reload();
+  const field = await blank.elementHandle();
+  await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')));
+  assert.equal(await field.evaluate((el) => el.isConnected), true);
+  await press('수업 닫기');
+  await sees('새 버전이 있어요');
 });
 
 test('다섯째 날에는 세 가지 틀 가운데 하나를 골라 쓴다', async () => {

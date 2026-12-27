@@ -19,9 +19,8 @@ export function meet(items, id, date) {
 // recalled: 힌트 없이 한국어 뜻만 보고 말했음
 export function pass(items, id, date, recalled = false) {
   const it = items[id];
-  const later = date > it.first;
-  if (later && it.due <= date) it.box = Math.min(it.box + 1, GAPS.length - 1);
-  if (later && recalled && !it.days.includes(date) && !settled(it)) it.days.push(date);
+  if (it.due <= date) it.box = Math.min(it.box + 1, GAPS.length - 1);
+  if (recalled && date > it.first && !it.days.includes(date) && !settled(it)) it.days.push(date);
   Object.assign(it, { seen: date, due: addDays(date, GAPS[it.box]), said: it.said + 1, skip: false });
 }
 
@@ -30,10 +29,8 @@ export function miss(items, id, date) {
   Object.assign(items[id], { seen: date, due: addDays(date, GAPS[0]), box: 0, skip: false });
 }
 
-// 지금은 말 못 해요: 다음 복습에 가장 먼저
-export function skip(items, id, date) {
-  Object.assign(items[id], { due: date, skip: true });
-}
+// 지금은 말 못 해요: 때가 안 됐어도 다음 복습에 가장 먼저
+export function skip(items, id) { items[id].skip = true; }
 
 // 입에 붙음: 서로 다른 이틀에 뜻만 보고 말함
 export function settled(it) { return it.days.length > 1; }
@@ -41,7 +38,7 @@ export function settled(it) { return it.days.length > 1; }
 // 복습할 것 고르기. 건너뛴 것, 오래 못 본 것 순서. all 이면 때가 안 된 것도 뒤에 붙임
 export function pick(items, ids, date, { limit, all = false }) {
   const early = (id) => items[id].due > date;
-  return ids.filter((id) => items[id] && (all || !early(id)))
+  return ids.filter((id) => items[id] && (all || items[id].skip || !early(id)))
     .sort((a, b) => items[b].skip - items[a].skip || early(a) - early(b) || (items[a].seen < items[b].seen ? -1 : items[a].seen > items[b].seen ? 1 : 0))
     .slice(0, limit);
 }

@@ -15,7 +15,7 @@ export default function talk({ now, goal, next, render, here }) {
   const { mine = {} } = load().lessons[now.day.day];
   const player = createPlayer(render);
   const opened = new Set(); // 뜻을 펼친 말
-  let quiet = false; // 앱의 말을 틀지 못했음
+  let quiet = false; // 앱의 마지막 말을 틀지 못했음
   let timer;
 
   const done = () => { if (here()) next(speak?.result()); };
@@ -28,8 +28,10 @@ export default function talk({ now, goal, next, render, here }) {
   });
 
   async function hear() {
+    const src = clip(lines[at - 1].app);
+    if (speak) { speak.hear('app', src); return; }
     quiet = false;
-    const how = await player.play('app', clip(lines[at - 1].app));
+    const how = await player.play('app', src);
     if (how === 'next') return;
     quiet = how === 'fail';
     render();
@@ -65,9 +67,8 @@ export default function talk({ now, goal, next, render, here }) {
       </div></div>`,
     side() {
       const again = button('again', '다시 듣기', { kind: 'text' });
-      const trouble = quiet ? NO_SOUND : null;
-      return speak ? speak.side({ trouble, extra: again }) : `
-        <div class="note"><p>${esc(trouble ?? '대화를 끝까지 했어요!')}</p></div>
+      return speak ? speak.side({ extra: again }) : `
+        <div class="note"><p>${quiet ? NO_SOUND : '대화를 끝까지 했어요!'}</p></div>
         ${button('next', '다음', { kind: 'big', pic: 'next' })}
         <div class="slot">${again}</div>`;
     },

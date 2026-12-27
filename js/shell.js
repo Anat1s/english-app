@@ -76,7 +76,7 @@ export function go(name) {
   enter();
 }
 
-export function showUpdate() { updated = true; render(); }
+export function showUpdate() { updated = true; if (CALM.includes(now.name)) render(); }
 
 // 같은 자리를 금방 또 누른 것은 실수로 봄. 버튼이 바뀐 자리를 눌러 버리는 일을 막음
 let tap = { at: -Infinity, x: 0, y: 0 };

@@ -5,15 +5,18 @@ let settle = null;
 const finish = (how) => { const done = settle; settle = null; done?.(how); };
 
 // 끝까지 나오면 'end', 중간에 멈추면 'stop', 틀 수 없으면 'fail'
+// 아직 아무 데도 누르지 않아서 폰이 저절로 트는 소리를 막은 것은 'stop'. 듣기를 누르면 나옴
+// 앱을 벗어난 동안에도 'stop'. 다른 앱을 쓰는데 이 앱이 혼자 말하지 않게
 export function play(src) {
   stopAudio();
+  if (globalThis.document?.hidden) return Promise.resolve('stop');
   player ??= new Audio();
   return new Promise((resolve) => {
     settle = resolve;
     player.onended = () => finish('end');
     player.onerror = () => finish('fail');
     player.src = src;
-    player.play().catch(() => { if (settle === resolve) finish('fail'); });
+    player.play().catch((e) => { if (settle === resolve) finish(e.name === 'NotAllowedError' ? 'stop' : 'fail'); });
   });
 }
 

@@ -13,7 +13,7 @@ const HANGUL = { off: '한글 발음은 숨겨 두고, 눌렀을 때만 보여 �
 
 // 붙여 넣을 글에 넣을 폰 정보. 이름이나 주소 같은 것은 넣지 않음
 async function phone() {
-  const names = 'caches' in globalThis ? await caches.keys() : [];
+  const names = 'caches' in globalThis ? await caches.keys().catch(() => []) : []; // 저장이 막힌 브라우저에서는 실패함
   const [, name, version] = /(SamsungBrowser|Chrome|Firefox|Version)\/(\d+)/.exec(navigator.userAgent) ?? [];
   return {
     app: isApp(),

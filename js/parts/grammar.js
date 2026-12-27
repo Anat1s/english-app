@@ -1,13 +1,12 @@
 // 오늘의 문법: 설명을 읽고, 섞인 블록을 차례대로 눌러 문장을 만듦
 import { clip, written } from '../clip.js';
-import { createPlayer } from '../audio.js';
+import { createPlayer, stopAudio } from '../audio.js';
 import { LISTEN, NO_SOUND, compareRows, labelOf, soundButtons } from '../sentence.js';
 import { button, esc } from '../ui.js';
 
 export default function grammar({ now, next, render }) {
   const { title, lines, term, compare, puzzles } = now.day.grammar;
   const puzzle = now.task.kind === 'blocks' ? puzzles[now.task.at] : null;
-  const text = puzzle ? written(puzzle.en, puzzle.ko) : written(compare.en, compare.ko.at(-1)[0]);
   const player = createPlayer(render);
   let quiet = false; // 소리를 못 틀었음
   let reading = !puzzle; // 설명을 보는 중
@@ -18,6 +17,7 @@ export default function grammar({ now, next, render }) {
 
   async function hear(name) {
     quiet = false;
+    const text = reading ? written(compare.en, compare.ko.at(-1)[0]) : written(puzzle.en, puzzle.ko);
     const how = await player.play(name, clip(text, name === 'slow'));
     if (how === 'next') return;
     quiet = how === 'fail';
@@ -51,7 +51,7 @@ export default function grammar({ now, next, render }) {
       tile: (el) => put(Number(el.dataset.id)),
       hint: () => put(tiles.find((i) => !used.has(i) && puzzle.en[i][0] === puzzle.en[filled][0])),
       explain() { reading = true; render(); },
-      back() { reading = false; render(); },
+      back() { stopAudio(); quiet = false; reading = false; render(); },
     },
     say: () => (reading ? '' : note()),
     main: () => (reading ? explain() : `

@@ -29,7 +29,7 @@ function startMeter(stream) {
   return () => { clearInterval(timer); ctx.close(); return peak; };
 }
 
-// done -> { why: null, url, peak, ms } 또는 { why: 까닭, code }
+// done -> { why: null, url, peak, ms } 또는 { why: 까닭, code }. 까닭 stopped 는 마이크가 켜지기 전에 그만둔 것
 export function recordOnce({ maxMs = 8000, onLive } = {}) {
   let stopped = false;
   let stop = () => { stopped = true; };
@@ -38,7 +38,7 @@ export function recordOnce({ maxMs = 8000, onLive } = {}) {
     let endMeter = () => 0;
     let timer;
     try {
-      if (stopped) return { why: 'no-speech', code: null };
+      if (stopped) return { why: 'stopped', code: null };
       endMeter = startMeter(stream);
       const rec = new MediaRecorder(stream);
       const parts = [];

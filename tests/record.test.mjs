@@ -81,7 +81,7 @@ test('마이크가 켜지기 전에 멈춤을 눌러도 마이크가 켜진 채 
   const job = recordOnce({ maxMs: 5000 });
   job.stop();
   const r = await job.done;
-  assert.equal(r.why, 'no-speech');
+  assert.equal(r.why, 'stopped');
   assert.ok(!log.includes('mic-on') || log.includes('mic-off'));
 });
 

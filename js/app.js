@@ -1,6 +1,6 @@
 import { startOffline } from './offline.js';
 import { showUpdate, start } from './shell.js';
-import { load, update } from './store.js';
+import { load, onOtherWindow, update } from './store.js';
 import startScreen from './screens/start.js';
 import check from './screens/check.js';
 import home from './screens/home.js';
@@ -14,3 +14,4 @@ start({ start: startScreen, check, home, settings, lesson, end }, () => {
   return !ready ? 'start' : !level ? 'check' : 'home';
 });
 startOffline({ onUpdate: showUpdate });
+onOtherWindow(() => location.reload()); // 그대로 두면 이쪽의 옛 기록으로 덮어쓰게 됨. 보던 화면은 다시 열려도 그대로

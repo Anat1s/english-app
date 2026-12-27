@@ -1,6 +1,6 @@
 // 한 줄 쓰기: 문장 틀의 빈칸을 영어로 채워 내 문장을 하나 만듦
 import { clip } from '../clip.js';
-import { createPlayer } from '../audio.js';
+import { createPlayer, stopAudio } from '../audio.js';
 import { hasSound } from '../course.js';
 import { readLine } from '../write.js';
 import { LISTEN, NO_SOUND, soundButtons } from '../sentence.js';
@@ -67,7 +67,7 @@ export default function write({ now, next, render }) {
       },
       fix: () => finish(asked.better),
       leave: () => finish(asked.text),
-      again() { line = null; render(); },
+      again() { stopAudio(); quiet = false; line = null; render(); },
       hear: () => hear('hear'),
       slow: () => hear('slow'),
       next: () => next({ line }),

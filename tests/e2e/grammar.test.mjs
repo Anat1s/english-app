@@ -72,6 +72,24 @@ test('설명을 다시 보고 돌아와도 맞추던 블록이 그대로 있다'
   assert.deepEqual(await slots(), ['I', '', '']);
 });
 
+test('설명을 다시 볼 때는 답이 아니라 설명에 있는 문장을 들려주고, 못 틀었다는 말은 돌아가면 사라진다', async () => {
+  const { page, press, sees, sounds } = await grammar(2, 1, { serviceWorkers: 'block' });
+  const { compare } = dayOf(2).grammar;
+  await press('설명 다시 보기');
+  await press('듣기');
+  await page.waitForFunction(() => window.players[0]?.ended);
+  assert.deepEqual(await sounds(), [slug(written(compare.en, compare.ko.at(-1)[0]))]);
+  await press('천천히');
+  await press('돌아가기');
+  assert.equal(await page.evaluate(() => window.players[0].paused), true, '돌아가면 소리도 멈춤');
+  await press('설명 다시 보기');
+  await page.route('**/*.mp3', (r) => r.abort());
+  await press('천천히');
+  await sees('소리를 틀지 못했어요');
+  await press('돌아가기');
+  await sees('다음에 올 말을 눌러 보세요.');
+});
+
 test('모든 블록 맞추기는 순서가 섞여서 나오고, 차례대로 누르면 끝까지 맞는다', async () => {
   for (const n of [1, 2, 3, 4]) {
     const { puzzles } = dayOf(n).grammar;

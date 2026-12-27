@@ -68,3 +68,6 @@ export function update(change) {
 }
 
 export const isStorageOk = () => storageOk;
+
+// 크롬 탭과 설치한 앱처럼 두 곳에 열려 있을 때, 다른 쪽에서 기록을 바꾸면 알려 줌
+export const onOtherWindow = (tell) => addEventListener('storage', (e) => { if (e.key === KEY) tell(); });

@@ -1,7 +1,7 @@
 // 말하기 화면: 단어, 따라 말하기, 뜻만 보고 말하기, 바꿔 말하기 (Playwright 필요)
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST, at, away, fresh, launch, learned, on } from './world.mjs';
+import { FIRST, at, away, fresh, hide, launch, learned, loud, on } from './world.mjs';
 import { addDays } from '../../js/records.js';
 
 let world;
@@ -342,6 +342,85 @@ test('다른 앱에 다녀오면 소리와 마이크가 꺼지고, 하던 곳에
   await away(page);
   await sees('소리를 못 들었어요');
   assert.equal(await button('누르고 말하기').count(), 1);
+});
+
+const RECORD = { state: fresh({ prefs: { hangul: false, mode: 'record' } }) };
+
+test('녹음하다가 앱을 벗어나도 밖에서 소리가 나지 않고, 돌아와서 들어 볼 수 있다', async () => {
+  const { page, press, sees, sounds } = await lesson(1, 'repeat', 3, RECORD);
+  await loud(page);
+  await press('누르고 말하기');
+  await sees('녹음하고 있어요');
+  await hide(page, true);
+  await sees('비슷하게 들렸나요?');
+  await page.waitForTimeout(300);
+  assert.deepEqual(await sounds(), []);
+  await hide(page, false);
+  await press('내 소리');
+  await sees('내 소리예요');
+});
+
+test('마이크가 켜지기 전에 멈추면 아무 일도 없던 것으로 하고, 늦게 켜져도 듣지 않는다', async () => {
+  const { page, press, sees, next, button, saved } = await lesson(1, 'repeat', 0);
+  await next({ alts: ['늦게 온 말'], wait: 1500 });
+  await press('누르고 말하기');
+  await sees('마이크를 켜는 중이에요');
+  await press('멈추기');
+  await sees('듣고, 버튼을 한 번 누른 다음 따라 말해 보세요.');
+  await page.waitForTimeout(1600);
+  assert.equal(await button('누르고 말하기').count(), 1);
+  assert.deepEqual((await saved()).log, []);
+});
+
+test('말하다가 수업을 닫은 것은 폰이 대답하지 않은 것으로 세지 않는다', async () => {
+  const { page, press, next, sees, saved } = await lesson(1, 'repeat', 0);
+  await page.clock.install();
+  await page.clock.resume();
+  for (let i = 0; i < 2; i++) {
+    await next({ hang: true });
+    await press('누르고 말하기');
+    await sees('듣고 있어요');
+    await press('수업 닫기');
+    await page.clock.fastForward(3600);
+    await press('이어서 하기');
+  }
+  assert.deepEqual((await saved()).log, []);
+  await next({ hang: true });
+  await press('누르고 말하기');
+  await sees('듣고 있어요');
+});
+
+test("소리를 못 들은 뒤에 '지금은 말 못 해요'를 누르면, 눈으로 읽어 보라고 알려 준다", async () => {
+  const { press, sees, next } = await lesson(1, 'repeat', 3);
+  await next({ error: 'no-speech' }, { error: 'no-speech' });
+  await press('누르고 말하기');
+  await sees('소리를 못 들었어요');
+  await press('지금은 말 못 해요');
+  await sees('눈으로 한 번 읽어 보세요.');
+});
+
+test('숨은 문장을 녹음해서 이미 봤으면, 지금은 말 못 해요를 눌렀을 때 바로 넘어간다', async () => {
+  const { page, press, sees } = await lesson(1, 'repeat', 3, RECORD);
+  await loud(page);
+  await press('누르고 말하기');
+  await press('다 말했어요');
+  await sees('비슷하게 들렸나요?');
+  await press('지금은 말 못 해요');
+  await sees('저는 영화를 정말 좋아해요.');
+});
+
+test('숨은 문장도 알아들으면 형광펜이 그어지고, 바른 소리를 못 틀어도 잘 들렸다는 말이 남는다', async () => {
+  const { page, press, sees } = await lesson(1, 'repeat', 3, { serviceWorkers: 'block' });
+  await press('누르고 말하기');
+  await page.locator('.fresh mark').waitFor();
+  await page.waitForFunction(() => window.players[0]?.ended && !document.querySelector('.fresh')); // 다시 그려도 또 움직이지 않음
+  await press('다음');
+  await page.route('**/*.mp3', (r) => r.abort());
+  await press('누르고 말하기');
+  await sees('잘 들렸어요!');
+  await page.waitForFunction(() => window.players[0].error);
+  await page.waitForTimeout(100);
+  assert.equal(await page.getByText('소리를 틀지 못했어요').count(), 0);
 });
 
 test('잘 말한 뒤 다음을 누르기 전에 앱이 꺼지면 그 문장부터 다시 하고, 두 번 세지 않는다', async () => {

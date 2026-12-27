@@ -122,6 +122,34 @@ test('수업 화면에서 앞으로 여러 번 가도 뒤로 가기 한 번이�
   await button('이어서 하기').waitFor();
 });
 
+test('크롬 탭과 설치한 앱에 함께 열려 있어도, 한쪽이 다른 쪽에서 한 수업을 옛 기록으로 덮어쓰지 않는다', async () => {
+  const { context, page, press, sees, saved, errors } = await world.open({ state: learned(1), date: on(2) });
+  const tab = await context.newPage();
+  await tab.clock.setFixedTime(on(2));
+  await tab.goto(world.site.url);
+  await tab.getByRole('button', { name: '오늘 시작' }).waitFor();
+  await page.bringToFront();
+  await press('오늘 시작');
+  await press('누르고 말하기');
+  await press('다음');
+  await sees('저는 영화를 정말 좋아해요.');
+
+  await tab.bringToFront();
+  await tab.getByRole('button', { name: '이어서 하기' }).waitFor(); // 다른 창은 바뀐 기록을 다시 읽음
+  await tab.getByRole('button', { name: '설정' }).click();
+  await tab.getByRole('button', { name: '처음부터 보기' }).click();
+  const { prefs, lessons } = await saved();
+  assert.deepEqual([prefs.hangul, lessons[2].asked], [true, 1]);
+
+  await page.bringToFront();
+  await sees('저는 영화를 정말 좋아해요.'); // 앱도 하던 자리 그대로
+  await press('누르고 말하기');
+  await press('다음');
+  await sees('저는 커피를 마셔요.');
+  assert.equal((await saved()).prefs.hangul, true);
+  assert.deepEqual(errors, []);
+});
+
 test('설정은 바꾸는 대로 저장되고, 사용 기록을 복사할 수 있다', async () => {
   const { page, button, press, sees, saved } = await open({ state: learned(3), date: on(4) });
   await press('설정');
@@ -202,6 +230,38 @@ test('저장이 막힌 브라우저에서는 기록이 남지 않는다고 알�
   await sees('기록이 저장되지 않아요');
 });
 
+// 쿠키와 저장을 모두 막아 둔 브라우저
+const blockAll = () => {
+  const no = () => new DOMException('막힘', 'SecurityError');
+  for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get() { throw no(); } });
+  CacheStorage.prototype.keys = () => Promise.reject(no());
+};
+
+test('저장이 모두 막힌 브라우저에서도 설정에서 사용 기록을 복사할 수 있다', async () => {
+  const { page, press, sees } = await open();
+  await page.addInitScript(blockAll);
+  await page.reload();
+  await press('시작하기');
+  await press('첫 단원부터 할게요');
+  await press('설정');
+  await sees('버전 저장 안 됨');
+  await press('사용 기록 복사하기');
+  await sees('복사했어요');
+});
+
+test('저장이 모두 막힌 브라우저에서 앱이 못 열려도 빈 화면이 되지 않는다', async () => {
+  const own = await world.newSite();
+  own.change['js/app.js'] = () => '망가짐(';
+  const { page, press, sees } = await open({ site: own });
+  await sees('앱을 여는 데 문제가 생겼어요');
+  await page.addInitScript(blockAll);
+  await page.reload();
+  await sees('앱을 여는 데 문제가 생겼어요');
+  own.change['js/app.js'] = (code) => code;
+  await press('다시 열기');
+  await sees('하루 15분');
+});
+
 test('저장된 내용이 이상해도 빈 화면이 되지 않는다', async () => {
   for (const [state, text] of [
     [{ version: 1, test: { step: '없는 화면', at: 99 } }, '하루 15분'],
@@ -243,6 +303,7 @@ test('새 버전은 홈에서만 알려 주고, 처음 여는 날에는 알리�
   await page.reload();
   await until(page, async () => (await caches.keys()).join() === 'english-app-ffffffffff', null, 30000);
   await page.waitForTimeout(100);
+  await press('힌트'); // 수업 중에 화면이 다시 그려져도
   assert.equal(await button('새로 열기').count(), 0, '수업 중에는 방해하지 않음');
   await press('수업 닫기');
   await sees('새 버전이 있어요');

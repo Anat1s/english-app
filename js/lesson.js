@@ -51,7 +51,8 @@ function reviewOf(state, n, date) {
   const sentences = pick(items, known.filter(sentenceOf), date, { limit: limit.sentences, all });
   const inside = new Set(sentences.flatMap((id) => wordsIn(sentenceOf(id).en).map((w) => w.id)));
   const words = pick(items, known.filter(wordOf), date, { all }).filter((id) => items[id].seen !== date || items[id].skip);
-  const queue = [...sentences, ...[...words.filter((id) => !inside.has(id)), ...words.filter((id) => inside.has(id))].slice(0, limit.words)];
+  const later = (id) => inside.has(id) && !items[id].skip;
+  const queue = [...sentences, ...[...words.filter((id) => !later(id)), ...words.filter(later)].slice(0, limit.words)];
   const { warmup } = dayOf(n) ?? {};
   return queue.length || !warmup ? queue : [warmup.id];
 }
@@ -168,11 +169,11 @@ export function settle(state, goal, { how, said = how === 'pass', heard = null, 
 
   const day = dayOf(state.now);
   const learning = DAYS.some((d) => [...(d.words ?? []), ...(d.sentences ?? [])].some((x) => x.id === goal.id));
-  if (!other && (learning || how !== 'pass')) { // 바꿔 말하기 문장은 막혔을 때만 복습에 들어감
+  if (!other && (learning || items[goal.id] || how !== 'pass')) { // 몸풀기와 바꿔 말하기 문장은 막혔을 때만 복습에 들어감
     meet(items, goal.id, date);
     if (how === 'pass') pass(items, goal.id, date, recalled);
     if (how === 'miss') miss(items, goal.id, date);
-    if (how === 'skip') skip(items, goal.id, date);
+    if (how === 'skip') skip(items, goal.id);
   }
   if (how === 'skip') return;
   for (const { id, at } of wordsIn(other ? text : goal.en)) {

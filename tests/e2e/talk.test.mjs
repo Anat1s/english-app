@@ -1,7 +1,7 @@
 // 미니 대화와 긴 대화 (Playwright 필요)
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST, SIZES, at, launch, learned, on } from './world.mjs';
+import { FIRST, SIZES, at, hide, launch, learned, loud, on } from './world.mjs';
 import { dayOf } from '../../js/course.js';
 import { addDays } from '../../js/records.js';
 import { slug } from '../../js/clip.js';
@@ -130,6 +130,48 @@ test('대화 도중에 닫았다 열면 앞에서 나눈 말이 그대로 있다
   assert.equal((await mine())[0], 'I love music.');
   assert.equal((await theirs()).length, 2);
   await newest();
+});
+
+test('받아쓰기가 끊겨 녹음으로 마친 말에는, 앞에서 다르게 들린 말이 남지 않는다', async () => {
+  const { page, press, sees, next, mine } = await talk(4, 2);
+  await loud(page);
+  await next({ alts: ['My dog'] }, { error: 'network' });
+  await press('누르고 말하기');
+  await sees('한 번 더');
+  await press('누르고 말하기');
+  await sees('녹음으로 바꿨어요');
+  await press('누르고 말하기');
+  await press('다 말했어요');
+  await sees('비슷하게 들렸나요?');
+  assert.equal(await page.locator('.mine mark').count(), 0);
+  await press('됐어요');
+  await sees('Nice to meet you! I love Korean food.');
+  assert.equal((await mine()).at(-2), 'My name is Mina.');
+});
+
+test('앱의 말을 못 틀었어도, 그다음에 할 일의 안내는 가리지 않는다', async () => {
+  const { page, press, next } = await talk(1, 0, { serviceWorkers: 'block' });
+  await page.waitForFunction(() => window.players[0]?.ended);
+  await page.route('**/*.mp3', (r) => r.abort());
+  const note = (text) => page.locator('.note', { hasText: text }).waitFor();
+  await press('다시 듣기');
+  await note('소리를 틀지 못했어요');
+  await next({ error: 'no-speech' }, { error: 'no-speech' });
+  await press('누르고 말하기');
+  await note('소리를 못 들었어요');
+});
+
+test('말이 통한 뒤 바로 앱을 벗어나면, 밖에서 앱이 혼자 말하지 않는다', async () => {
+  const { page, press, sees, sounds } = await talk(1, 0);
+  await press('누르고 말하기');
+  await sees('잘 들렸어요!');
+  await hide(page, true);
+  await sees('Nice! Do you like movies?');
+  await page.waitForTimeout(300);
+  assert.ok(!(await sounds()).includes('nice-do-you-like-movies'));
+  await hide(page, false);
+  await press('다시 듣기');
+  await page.waitForFunction(() => window.sounds.at(-1) === 'nice-do-you-like-movies');
 });
 
 test('위로 올려 앞의 말을 보는 동안에는 저절로 내려가지 않고, 새 말이 나오면 따라간다', async () => {

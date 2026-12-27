@@ -43,7 +43,7 @@ test('배운 날 여러 번 말해도 다음 날 다시 나온다', () => {
 test('배운 날 건너뛰었다가 바로 말해도 다음 날 다시 나온다', () => {
   const items = {};
   meet(items, 'a', '2026-01-01');
-  skip(items, 'a', '2026-01-01');
+  skip(items, 'a');
   pass(items, 'a', '2026-01-01', true);
   assert.equal(items.a.due, '2026-01-02');
 });
@@ -89,12 +89,22 @@ test('막히면 다음 날 다시 나오고 간격은 처음부터 는다', () =
 test('건너뛴 말은 다음 복습에 가장 먼저 나오고, 말하고 나면 표시가 사라진다', () => {
   const items = {};
   for (const id of ['a', 'b', 'c']) { meet(items, id, '2026-01-01'); }
-  skip(items, 'c', '2026-01-01');
+  skip(items, 'c');
   assert.deepEqual(pick(items, ['a', 'b', 'c'], '2026-01-01', { limit: 9 }), ['c'], '같은 날 수업을 하나 더 해도 나옴');
   assert.deepEqual(pick(items, ['a', 'b', 'c'], '2026-01-02', { limit: 9 }), ['c', 'a', 'b']);
   pass(items, 'c', '2026-01-02', true);
   assert.equal(items.c.skip, false);
   assert.deepEqual(pick(items, ['a', 'b', 'c'], '2026-01-02', { limit: 9 }), ['a', 'b']);
+});
+
+test('때가 안 된 말을 건너뛰면 먼저 나오기만 하고, 간격이 앞당겨 늘지는 않는다', () => {
+  const items = {};
+  meet(items, 'a', '2026-01-01');
+  pass(items, 'a', '2026-01-02', true); // 다음은 3일 뒤인 5일
+  skip(items, 'a');
+  assert.deepEqual(pick(items, ['a'], '2026-01-03', { limit: 9 }), ['a']);
+  pass(items, 'a', '2026-01-03', true);
+  assert.equal(items.a.due, '2026-01-06');
 });
 
 test('오래 못 본 것부터 정해진 개수만 고르고, 아직 때가 안 된 것은 빼놓는다', () => {
