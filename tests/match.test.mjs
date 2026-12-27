@@ -110,6 +110,11 @@ test('폰이 후보를 여러 개 주면 가장 잘 맞는 것을 고른다', ()
   assert.equal(r.heard, 'I like coffee');
 });
 
+test('낱말이 더 많이 겹치는 후보보다, 꼭 전해져야 하는 말이 다 들린 후보를 고른다', () => {
+  const r = said('Do you work here?', 'you work', 'do you walk here', 'you work');
+  assert.deepEqual([r.ok, r.heard], [true, 'you work']);
+});
+
 test('똑같이 맞으면 폰이 먼저 준 후보를 고른다', () => {
   assert.equal(said('I like coffee.', 'I like coffee', 'I like copy', 'I like cough').heard, 'I like copy');
 });

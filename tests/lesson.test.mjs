@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayOf } from '../js/course.js';
+import { dayOf, wordOf } from '../js/course.js';
 import { begin, current, dueOf, forward, goalOf, keepLine, nextDay, settle, stepsOf } from '../js/lesson.js';
 import { addDays } from '../js/records.js';
 
@@ -61,6 +61,11 @@ test('다음 날 복습은 어제 문장 셋과, 그 문장에 없던 단어만 
   const review = asked(play(s, 2, addDays(START, 1)));
   assert.deepEqual(review.slice(0, 3).sort(), ['drink-coffee', 'like-music', 'love-movies']);
   assert.deepEqual(review.slice(3).sort(), ['books', 'read', 'tea', 'watch']);
+
+  const again = fresh();
+  play(again, 1, START);
+  begin(again, 2, addDays(START, 1));
+  assert.deepEqual(again.lessons[2].queue.slice(3, 7).sort(), ['books', 'read', 'tea', 'watch'], '문장에 든 단어는 맨 뒤에서 기다림');
 });
 
 test('문장에서 못 들은 단어는 복습에서 따로 묻는다', () => {
@@ -69,6 +74,26 @@ test('문장에서 못 들은 단어는 복습에서 따로 묻는다', () => {
   const did = play(s, 2, addDays(START, 1), (now, goal) => (goal.id === 'drink-coffee' ? { how: 'miss', heard: [true, false, true] } : perfect()));
   assert.ok(asked(did).includes('drink'));
   assert.ok(!asked(did).includes('love'));
+});
+
+test('통한 문장이라도 못 들은 단어는 말한 것으로 치지 않는다', () => {
+  const s = fresh();
+  play(s, 1, START);
+  begin(s, 2, addDays(START, 1));
+  const { drink, love } = structuredClone(s.items);
+  settle(s, goalOf({ kind: 'recall', id: 'drink-coffee' }, dayOf(2)), { how: 'pass', heard: [true, false, true] }, addDays(START, 1));
+  settle(s, goalOf({ kind: 'recall', id: 'love-movies' }, dayOf(2)), { how: 'miss', heard: [true, true, false] }, addDays(START, 1));
+  assert.equal(s.items.drink.said, drink.said);
+  assert.equal(s.items.love.said, love.said + 1, '막힌 문장에서도 들린 단어는 셈');
+});
+
+test('말해 보다가 건너뛴 문장의 단어는 말한 것으로 치지 않는다', () => {
+  const s = fresh();
+  play(s, 1, START);
+  begin(s, 2, addDays(START, 1));
+  const { music } = structuredClone(s.items);
+  settle(s, goalOf({ kind: 'recall', id: 'like-music' }, dayOf(2)), { how: 'skip', heard: [false, false, true] }, addDays(START, 1));
+  assert.deepEqual(s.items.music, music);
 });
 
 test('같은 날 수업을 하나 더 하면 복습 없이 단어부터 하고, 번호는 2 / 7 이다', () => {
@@ -120,10 +145,18 @@ test('다섯째 날은 새 말 없이 배운 문장 12개를 모두 복습하고
   assert.equal(did[0].of, 5);
 });
 
+test('넷째 날과 같은 날에 다섯째 날까지 하면, 그날 말한 단어는 다시 묻지 않는다', () => {
+  const s = fresh();
+  for (const n of [1, 2, 3, 4]) play(s, n, addDays(START, n - 1));
+  begin(s, 5, addDays(START, 3));
+  const words = s.lessons[5].queue.filter(wordOf);
+  assert.ok(!words.includes('song') && !words.includes('best'), words.join(' '));
+});
+
 test('다섯째 날 대화에서 막힌 문장만 다시 말한다', () => {
   const s = fresh();
   for (const n of [1, 2, 3, 4]) play(s, n, addDays(START, n - 1));
-  const did = play(s, 5, addDays(START, 4), (now, goal) => ({ how: now.step === 'talk' && ['my-name', 'travel-a-lot'].includes(goal.id) ? 'miss' : now.step === 'talk' && goal.id === 'new-here' ? 'skip' : 'pass', recalled: true }));
+  const did = play(s, 5, addDays(START, 4), (now, goal) => ({ how: goal.id === 'drink-coffee' ? 'miss' : now.step === 'talk' && ['my-name', 'travel-a-lot'].includes(goal.id) ? 'miss' : now.step === 'talk' && goal.id === 'new-here' ? 'skip' : 'pass', recalled: true }));
   assert.deepEqual(asked(did, 'again'), ['my-name', 'travel-a-lot']);
   assert.deepEqual(stepNames(did), ['review', 'talk', 'again', 'write', 'bones']);
 });
@@ -156,6 +189,16 @@ test('수업을 마치면 날짜와 한 일이 남고, 다시 해도 처음 마�
   assert.equal(nextDay(s).day, 2);
   play(s, 1, addDays(START, 3));
   assert.deepEqual([s.days[1].first, s.days[1].last, s.days[1].times], [START, addDays(START, 3), 2]);
+});
+
+test('든 시간과, 힌트를 본 할 일의 수를 모아 남긴다', () => {
+  const s = fresh();
+  play(s, 1, START, (now) => ({ how: 'pass', hint: now.step === 'swap' ? 2 : 0 }));
+  assert.equal(s.days[1].hint, dayOf(1).swaps.length);
+  begin(s, 2, START);
+  let all = 0;
+  for (let more = true; more; all += 1500) more = forward(s, START, 1500);
+  assert.equal(s.days[2].ms, all);
 });
 
 test('다섯 날을 마치면 다음 날이 없고, 복습만 따로 할 수 있다', () => {

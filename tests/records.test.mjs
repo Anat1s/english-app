@@ -40,6 +40,14 @@ test('배운 날 여러 번 말해도 다음 날 다시 나온다', () => {
   assert.equal(items.a.said, 4);
 });
 
+test('배운 날 건너뛰었다가 바로 말해도 다음 날 다시 나온다', () => {
+  const items = {};
+  meet(items, 'a', '2026-01-01');
+  skip(items, 'a', '2026-01-01');
+  pass(items, 'a', '2026-01-01', true);
+  assert.equal(items.a.due, '2026-01-02');
+});
+
 test('이미 배운 것을 다시 만나도 처음 배운 날과 기록은 그대로다', () => {
   const items = {};
   meet(items, 'a', '2026-01-01');
@@ -100,6 +108,8 @@ test('오래 못 본 것부터 정해진 개수만 고르고, 아직 때가 안 
   assert.deepEqual(pick(items, ids, '2026-01-09', { limit: 9 }), ['old', 'mid', 'new']);
   assert.deepEqual(pick(items, ids, '2026-01-09', { limit: 2 }), ['old', 'mid']);
   assert.deepEqual(pick(items, ids, '2026-01-09', { limit: 9, all: true }), ['old', 'mid', 'new', 'far'], '넓게 복습할 때는 때가 안 된 것도 뒤에 붙음');
+  Object.assign(items.far, { seen: '2026-01-02' });
+  assert.equal(pick(items, ids, '2026-01-09', { limit: 9, all: true }).at(-1), 'far', '오래 못 봤어도 때가 안 됐으면 맨 뒤');
 });
 
 test("서로 다른 이틀에 뜻만 보고 말하면 '입에 붙음'이고, 배운 날은 치지 않는다", () => {

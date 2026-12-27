@@ -42,7 +42,9 @@ test('아무것도 안 한 폰에서도 글이 만들어진다', () => {
 test('내가 쓴 문장과, 내 이름처럼 내 말로 바꿔 말한 것은 들어가지 않는다', () => {
   const s = state({ lines: [{ day: 1, date: '2026-01-05', text: 'I like secrets.' }] });
   note(s, tried({ id: 'my-name', heard: 'my name is Hong' }), { open: 'Mina' });
+  note(s, tried({ id: 'my-name', heard: 'my dame is Hong', ok: false }), { open: 'Mina' });
   note(s, tried({ id: 'like-music', heard: 'I like museum', ok: false }), {});
+  assert.doesNotMatch(JSON.stringify(s.log), /Hong/, '폰에도 남기지 않음');
   const text = usageText(s, env);
   assert.doesNotMatch(text, /secrets|Hong/);
   assert.match(text, /museum/);

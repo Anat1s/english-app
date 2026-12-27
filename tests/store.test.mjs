@@ -69,16 +69,19 @@ test('한 번 옮긴 기록은 다시 옮기지 않는다', async () => {
 });
 
 test('저장된 내용이 깨져 있어도 앱은 처음 상태로 열린다', async () => {
-  for (const bad of ['{"version":1,', 'null', '"글자"', '[]', '{"test":null}', '{"version":2,"items":null,"prefs":null,"lessons":[]}']) {
-    const { load } = await openWith(bad);
+  for (const bad of ['{"version":1,', 'null', '"글자"', '[]', '{"test":null}', '{"version":2,"items":null,"prefs":null,"lessons":[],"lines":null,"log":{}}']) {
+    const { load, isStorageOk } = await openWith(bad);
     assert.equal(load().prefs.hangul, false, bad);
-    assert.deepEqual([load().items, load().lessons], [{}, {}], bad);
+    assert.deepEqual([load().items, load().lessons, load().lines, load().log], [{}, {}, [], []], bad);
+    assert.equal(isStorageOk(), true, '저장은 되는 폰');
   }
 });
 
 test('저장이 막힌 브라우저에서도 켜져 있는 동안은 쓸 수 있다', async () => {
   globalThis.localStorage = { getItem() { throw new Error('막힘'); }, setItem() { throw new Error('막힘'); } };
   const { load, update, isStorageOk } = await open();
+  load();
+  assert.equal(isStorageOk(), false, '읽자마자 앎');
   update((s) => { s.now = 2; });
   assert.equal(load().now, 2);
   assert.equal(isStorageOk(), false);

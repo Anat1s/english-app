@@ -21,6 +21,7 @@ test('문장 안에 든 배운 단어를 자리와 함께 찾는다', () => {
   assert.deepEqual(wordsIn('Do you travel a lot?'), [{ id: 'a-lot', at: [3, 4] }, { id: 'travel', at: [2] }]);
   assert.deepEqual(ids("I'm from Korea."), ['from'], 'Korean 은 Korea 와 다른 말');
   assert.deepEqual(ids('I love my family.'), ['love', 'family']);
+  assert.deepEqual(ids('I have a car.'), [], 'a lot 은 두 낱말이 다 있어야 함');
 });
 
 test('받아쓴 글처럼 문장 부호가 없어도 찾는다', () => {
@@ -54,6 +55,11 @@ test('낱말은 짝으로 말하고, 그 낱말만 들리면 통과한다', () =
   assert.equal(hears(watch, ['movies']).ok, false);
   const again = goalOf({ kind: 'recall', id: 'watch' }, dayOf(2));
   assert.deepEqual([again.hidden, again.sounds], [true, ['watch movies']]);
+});
+
+test('새 단어와 따라 말하기만 영어를 보여 주고, 나머지는 뜻만 보여 준다', () => {
+  const hidden = (kind) => [...new Set(goals.filter((g) => g.task.kind === kind).map((g) => g.goal.hidden))];
+  assert.deepEqual(['word', 'say', 'recall', 'swap', 'turn'].map(hidden), [[false], [false], [true], [true], [true]]);
 });
 
 test('바꿔 말하기에서는 틀이 보이고 오늘 단어 자리가 비어 있다', () => {
