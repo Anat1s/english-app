@@ -18,12 +18,10 @@ const sw = readFileSync(`${root}sw.js`, 'utf8');
 const BLOCK = /(\/\/ stamp:start[^\n]*\n)[\s\S]*?(\/\/ stamp:end)/;
 const code = sw.replace(BLOCK, '$1$2'); // 버전 계산에 버전 자신은 넣지 않음
 
-const hash = createHash('sha256').update(code);
-for (const f of files) hash.update(`\n${f}\n`).update(readFileSync(root + f));
-const version = `english-app-${hash.digest('hex').slice(0, 10)}`;
-
-const list = files.map((f) => `  './${f === 'index.html' ? '' : f}',`).join('\n');
-const next = sw.replace(BLOCK, `$1const VERSION = '${version}';\nconst ASSETS = [\n${list}\n];\n$2`);
+const digest = (...parts) => parts.reduce((h, part) => h.update(part), createHash('sha256')).digest('hex').slice(0, 10);
+const list = files.map((f) => `  './${f === 'index.html' ? '' : f}': '${digest(readFileSync(root + f))}',`).join('\n');
+const version = `english-app-${digest(code, list)}`;
+const next = sw.replace(BLOCK, `$1const VERSION = '${version}';\nconst ASSETS = {\n${list}\n};\n$2`);
 
 if (process.argv.includes('--check')) {
   if (next !== sw) { console.error('sw.js 가 지금 파일과 달라요. node tools/stamp.mjs 를 실행해 주세요.'); process.exit(1); }

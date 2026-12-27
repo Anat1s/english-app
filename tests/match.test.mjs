@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tokens, compare } from '../js/match.js';
+import { tokens, compare, hears } from '../js/match.js';
 
 const same = (a, b) => assert.deepEqual(tokens(a), tokens(b), `${a} = ${b}`);
 const said = (en, core, ...alts) => compare({ en, core }, alts);
@@ -42,6 +42,27 @@ test('소리가 같은 말은 어떤 철자로 적혀도 같다', () => {
   same('right', 'write');
   same('here', 'hear');
   same('okay', 'OK');
+});
+
+test('1단원 낱말을 폰이 소리만 듣고 다르게 적어도 같은 말이다', () => {
+  same("I'm new here", "I'm knew hear");
+  same('I drink tea', 'I drink tee');
+  same('I drink tea', 'I drink T');
+  same('I read books', 'I reed books');
+  same('Yes, I do.', 'yeah I do');
+  same("My name's Mina", 'my name is Mina');
+  same("My favorite food's pizza", 'my favorite food is pizza');
+  same("You're so nice.", 'your so nice');
+  same('Do you travel a lot?', 'do you travel alot');
+  same("What's your name?", 'whats your name');
+  same("I'm good", 'Im good');
+});
+
+test('소리가 비슷해도 뜻이 달라지는 말은 다른 말이다', () => {
+  assert.notDeepEqual(tokens('live'), tokens('leave'));
+  assert.notDeepEqual(tokens('work'), tokens('walk'));
+  assert.notDeepEqual(tokens('read'), tokens('red'));
+  assert.notDeepEqual(tokens('your'), tokens('you'));
 });
 
 test('뜻이 다른 말은 같다고 하지 않는다', () => {
@@ -111,4 +132,35 @@ test('핵심이 아닌 단어는 core 가 거짓이다', () => {
   const r = said('Can I get some water?', 'Can I get water', 'can i get water');
   assert.deepEqual(r.words.map((w) => w.core), [true, true, true, false, true]);
   assert.equal(r.ok, true);
+});
+
+const said2 = (goal, ...alts) => hears(goal, alts);
+
+test('다르게 대답해도 뜻이 통하면 통과하고, 실제로 한 말을 돌려준다', () => {
+  const goal = { en: 'I like music.', core: 'I like music', also: ['I love music'] };
+  const other = said2(goal, 'I love music');
+  assert.deepEqual([other.ok, other.other, other.heard], [true, true, 'I love music']);
+  const usual = said2(goal, 'I like music');
+  assert.deepEqual([usual.ok, usual.other], [true, false]);
+  const wrong = said2(goal, 'I like movies');
+  assert.deepEqual([wrong.ok, wrong.other], [false, false]);
+  assert.deepEqual(wrong.words.map((w) => w.heard), [true, true, false]);
+});
+
+test('폰이 준 후보 가운데 하나라도 다른 대답과 맞으면 통과한다', () => {
+  const goal = { en: "I'm good.", core: "I'm good", also: ["I'm fine", 'Good'] };
+  assert.equal(said2(goal, 'I am find', "I'm fine thanks").ok, true);
+  assert.equal(said2(goal, 'good').ok, true);
+});
+
+test('내 말로 바꿔 넣는 자리는 못 들은 말로 치지 않는다', () => {
+  const goal = { en: 'My name is Mina.', core: 'My name is', open: 'Mina' };
+  const r = said2(goal, 'my name is jisoo');
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.words.map((w) => w.open), [false, false, false, true]);
+  assert.equal(said2(goal, 'my name').ok, false);
+});
+
+test('아무것도 안 들리면 다른 대답으로도 통과하지 않는다', () => {
+  assert.equal(said2({ en: 'Yes, I do.', core: 'Yes I do', also: ['Yes'] }).ok, false);
 });

@@ -1,11 +1,9 @@
-"""만든 소리를 다른 프로그램(Whisper)으로 받아써서, 써 둔 문장과 같은 말인지 확인함.
+"""만든 소리를 다른 프로그램(Whisper)으로 받아써서 한 줄에 하나씩 JSON으로 내보냄. 맞는지는 same.mjs 가 봄.
 
 준비: pip install sherpa-onnx numpy, 그리고 sherpa-onnx-whisper-small.en 모델 폴더
-실행: node tools/voice/list.mjs | python tools/voice/check.py 모델폴더 소리폴더
-한 낱말이라도 다르면 1로 끝남.
+실행: node tools/voice/list.mjs | python tools/voice/check.py 모델폴더 소리폴더 | node tools/voice/same.mjs
 """
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -14,10 +12,6 @@ import numpy as np
 import sherpa_onnx
 
 RATE = 16000
-
-
-def words(text):
-    return re.sub(r"[^a-z' ]+", " ", text.lower().replace("’", "'")).split()
 
 
 def read(path):
@@ -31,21 +25,19 @@ def main(model, folder):
     m = Path(model)
     hear = sherpa_onnx.OfflineRecognizer.from_whisper(
         encoder=str(next(m.glob("*encoder.int8.onnx"))), decoder=str(next(m.glob("*decoder.int8.onnx"))),
-        tokens=str(next(m.glob("*tokens.txt"))), num_threads=2)
-    bad = 0
+        tokens=str(next(m.glob("*tokens.txt"))), num_threads=1)
     for job in json.load(sys.stdin):
         for tail in ("", "-slow"):
             wave = read(Path(folder) / f"{job['id']}{tail}.mp3")
             stream = hear.create_stream()
-            stream.accept_waveform(RATE, wave)
+            # 낱말 하나만 들려주면 자주 헛들으므로, 짧은 말은 사람이 되풀이하듯 세 번 이어 들려줌
+            gap = np.zeros(int(RATE * 0.3), dtype=np.float32)
+            short = len(job["text"].split()) < 3
+            stream.accept_waveform(RATE, np.concatenate([wave, gap] * 3) if short else wave)
             hear.decode_stream(stream)
-            ok = words(stream.result.text) == words(job["text"])
-            bad += not ok
-            peak, seconds = np.abs(wave).max(), len(wave) / RATE
-            print(f"{'같음' if ok else '다름'}  {job['id'] + tail:<16} {seconds:4.1f}초 최대 {peak:.2f}  {stream.result.text.strip()}", flush=True)
-    print(f"다른 파일 {bad}개")
-    return 1 if bad else 0
+            print(json.dumps({"file": job["id"] + tail, "text": job["text"], "heard": stream.result.text.strip(),
+                              "seconds": round(len(wave) / RATE, 2), "peak": round(float(np.abs(wave).max()), 2)}), flush=True)
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:3]))
+    main(*sys.argv[1:3])

@@ -17,7 +17,7 @@ const words = (...alts) => {
   const result = Object.assign(alts.map(([transcript, confidence]) => ({ transcript, confidence })), { isFinal: true });
   return { resultIndex: 0, results: [result] };
 };
-const fast = { maxMs: 60, graceMs: 30, startMs: 60, leadMs: 5 };
+const fast = { maxMs: 60, graceMs: 30, startMs: 60, leadMs: 5, restMs: 5 };
 
 test('받아쓰기가 없는 브라우저를 알아본다', async () => {
   delete globalThis.webkitSpeechRecognition;
@@ -143,6 +143,14 @@ test('폰이 듣기를 끝내면, 글이 오기 전에 다 들었다고 알린�
   assert.deepEqual(log, ['말하세요', '다 들었어요']);
 });
 
+test('말하는 시간이 다 되면, 대답을 기다리기 전에 다 들었다고 알린다', async () => {
+  const log = [];
+  phone((r) => { r.onstart(); r.onaudiostart(); });
+  const heard = await listenOnce({ ...fast, onEnd: () => log.push('다 들었어요') }).done;
+  assert.equal(heard.why, 'timeout');
+  assert.deepEqual(log, ['다 들었어요']);
+});
+
 test('시작했다는 말만 하고 조용한 폰에서도 13초 안에 끝난다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   phone((r) => { r.onstart(); });
@@ -159,4 +167,63 @@ test('시작했다는 말만 하고 조용한 폰에서도 13초 안에 끝난�
   await Promise.resolve();
   assert.equal(live, 1);
   assert.equal(why, 'timeout');
+});
+
+test('마이크가 켜지자마자 못 들었다고 하면 저절로 한 번 다시 켠다', async () => {
+  const seen = [];
+  let turn = 0;
+  const log = phone((r) => {
+    turn++;
+    r.onstart(); r.onaudiostart();
+    if (turn === 1) {
+      r.onerror({ error: 'no-speech' });
+      setTimeout(() => r.onend(), 15); // 앞에 켰던 것이 늦게 보낸 신호는 새로 켠 것과 상관없음
+      return;
+    }
+    setTimeout(() => { r.onresult(words(['hi', 1])); r.onend(); }, 30);
+  });
+  const heard = await listenOnce({ ...fast, onLive: () => seen.push('말하세요'), onWait: () => seen.push('기다리세요') }).done;
+  assert.deepEqual(heard.alts, ['hi']);
+  assert.equal(heard.again, true);
+  assert.deepEqual(seen, ['말하세요', '기다리세요', '말하세요']);
+  assert.deepEqual(log, ['start', 'start']);
+});
+
+test('다시 켜도 못 들으면 더 켜지 않고 알려 준다', async () => {
+  const log = phone((r) => { r.onstart(); r.onaudiostart(); r.onend(); });
+  assert.equal((await listenOnce(fast).done).why, 'no-speech');
+  assert.deepEqual(log, ['start', 'start']);
+});
+
+test('한참 기다린 뒤에 못 들었거나, 다 말했다고 누른 뒤에는 다시 켜지 않는다', async () => {
+  const late = phone((r) => { r.onstart(); r.onaudiostart(); setTimeout(() => { r.onerror({ error: 'no-speech' }); r.onend(); }, 40); });
+  const heard = await listenOnce({ ...fast, quickMs: 20 }).done;
+  assert.deepEqual([heard.why, heard.again], ['no-speech', false]);
+  assert.deepEqual(late, ['start']);
+
+  const pressed = phone((r) => { r.onStop = () => r.onend(); r.onstart(); r.onaudiostart(); });
+  const job = listenOnce({ ...fast, maxMs: 5000 });
+  await new Promise((ok) => setTimeout(ok, 5));
+  job.stop();
+  assert.equal((await job.done).why, 'no-speech');
+  assert.deepEqual(pressed, ['start', 'stop']);
+});
+
+test('다시 켜기를 기다리는 사이에 멈추면 바로 끝난다', async () => {
+  const log = phone((r) => { r.onstart(); r.onaudiostart(); r.onend(); });
+  const job = listenOnce({ ...fast, restMs: 200 });
+  await new Promise((ok) => setTimeout(ok, 20));
+  const t = performance.now();
+  job.stop();
+  assert.equal((await job.done).why, 'no-speech');
+  assert.ok(performance.now() - t < 50);
+  await new Promise((ok) => setTimeout(ok, 230));
+  assert.deepEqual(log, ['start']);
+});
+
+test('소리는 들었는데 말로 못 알아들은 것을 구분하고, 그때는 다시 켜지 않는다', async () => {
+  const log = phone((r) => { r.onstart(); r.onaudiostart(); r.onnomatch(); r.onend(); });
+  const heard = await listenOnce(fast).done;
+  assert.deepEqual([heard.why, heard.code], ['no-speech', 'nomatch']);
+  assert.deepEqual(log, ['start']);
 });

@@ -1,5 +1,5 @@
 // 마이크가 막혔을 때 푸는 방법. 막혀도 할 수 있는 일을 남겨 둠
-import { esc, button } from '../ui.js';
+import { esc } from '../ui.js';
 
 export const BLOCKED = '마이크가 막혀 있어서 말하기를 들을 수 없어요.';
 export const blockedMain = () => `
@@ -12,6 +12,3 @@ export const blockedMain = () => `
     <li>여기로 돌아와서 <b>다시 해 보기</b>를 눌러요</li>
   </ol>
   <p class="small">그래도 안 되면 폰 설정 → 애플리케이션 → Chrome → 권한 → 마이크에서 허용해 주세요.</p>`;
-export const blockedSide = () => `
-  ${button('retry', '다시 해 보기', { kind: 'big' })}
-  ${button('voices', '마이크 없이 목소리만 고르기')}`;

@@ -1,30 +1,44 @@
 // 학습 기록 저장 (이 폰의 localStorage 에만)
 // GAIN LAB과 같은 주소를 나눠 쓰므로 키는 반드시 english-app 으로 시작할 것
-const KEY = 'english-app.v1';
-const VERSION = 1;
+const KEY = 'english-app.v1'; // 내용의 모양이 바뀌어도 이 이름은 그대로 둠. 모양은 version 으로 구분
+const VERSION = 2;
+const ENOUGH = 7; // 마이크 시험 10문장 가운데 이만큼 들렸으면 받아쓰기가 기본
 
-const freshTest = () => ({
-  step: 'start', // start, say, record, voice, done
-  at: 0, // 몇 번째 문장인지 (0부터)
-  tries: {}, // 문장 id -> [{ ok, heard, conf, ms, why, alts }]
-  record: null, // 녹음 해보기 결과: heard, quiet, failed, skipped
-  voice: { f: null, m: null }, // 고른 목소리 id
-  startedAt: null,
-  endedAt: null,
+const fresh = () => ({
+  version: VERSION,
+  ready: false, // 처음 화면(설치, 마이크 허용)을 지났는지
+  level: null, // 실력 확인 결과 { date, unit, hangul, answers }
+  prefs: { hangul: false, mode: null }, // 한글 발음을 처음부터 보기, 말하기 방식 listen(받아쓰기) record(녹음) null(폰이 되는 대로)
+  items: {}, // 단어와 문장의 복습 기록 (records.js)
+  days: {}, // 마친 수업: 날 번호 -> { first, last, times, ms, said, miss, skip, hint }
+  lessons: {}, // 하다 만 수업: 날 번호 -> 어디까지 했는지 (lesson.js). 0 은 복습만 하는 수업
+  now: null, // 지금 열려 있는 수업의 날 번호
+  lines: [], // 한 줄 쓰기 { day, date, text }
+  log: [], // 최근에 말한 것 (usage.js)
 });
-const fresh = () => ({ version: VERSION, test: freshTest(), prefs: { hangul: false } });
+
+const isMap = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+
+// 첫 단계였던 마이크 시험의 결과로 말하기 방식을 정함
+function fromTest(test) {
+  const tries = isMap(test?.tries) ? Object.values(test.tries) : [];
+  const heard = tries.filter((list) => list.some((t) => t.ok)).length;
+  return {
+    ready: Boolean(test?.startedAt || tries.length),
+    prefs: { mode: heard >= ENOUGH ? 'listen' : test?.endedAt ? 'record' : null },
+  };
+}
 
 function migrate(data) {
   const base = fresh();
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return base;
-  const test = data.test ?? {};
-  return {
-    ...base,
-    ...data,
-    version: VERSION,
-    test: { ...base.test, ...test, voice: { ...base.test.voice, ...test.voice } },
-    prefs: { ...base.prefs, ...data.prefs },
-  };
+  if (!isMap(data)) return base;
+  const old = data.version === VERSION ? data : { ...data, ...fromTest(data.test) };
+  const state = { ...base, ...old, version: VERSION, prefs: { ...base.prefs, ...old.prefs } };
+  for (const [key, empty] of Object.entries(base)) {
+    if (isMap(empty) && !isMap(state[key])) state[key] = empty;
+    if (Array.isArray(empty) && !Array.isArray(state[key])) state[key] = empty;
+  }
+  return state;
 }
 
 let memory = null;
@@ -51,11 +65,6 @@ export function update(change) {
   } catch {
     storageOk = false;
   }
-}
-
-// 시험만 처음부터. 보기 설정은 남겨 둠
-export function reset() {
-  update((s) => { s.test = freshTest(); });
 }
 
 export const isStorageOk = () => storageOk;

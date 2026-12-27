@@ -18,8 +18,9 @@ const OPEN = [
   [/\bcan't\b|\bcannot\b/g, 'can not'],
   [/n't\b/g, ' not'],
   [/\blet's\b/g, 'let us'],
-  [/\bits\b/g, "it's"],
-  [/\b(it|he|she|that|there|here|what|where|who|how|when)'s\b/g, '$1 is'],
+  [/\b(it|what)s\b/g, "$1's"],
+  [/\bim\b/g, "i'm"],
+  [/\b(it|he|she|that|there|here|what|where|who|how|when|name|food|friend)'s\b/g, '$1 is'],
   [/'m\b/g, ' am'],
   [/'re\b/g, ' are'],
   [/'ll\b/g, ' will'],
@@ -27,12 +28,15 @@ const OPEN = [
   [/'d\b/g, ' would'],
   [/\bgonna\b/g, 'going to'],
   [/\bwanna\b/g, 'want to'],
+  [/\byour\b/g, 'you are'], // you're 와 소리가 같음
+  [/\balot\b/g, 'a lot'],
 ];
 
 // 소리가 같아서 폰이 다르게 적을 수 있는 말
 const SOUND = new Map(Object.entries({
   to: 'two too', for: 'four', right: 'write', here: 'hear', no: 'know', by: 'buy bye', there: 'their', see: 'sea',
   eight: 'ate', one: 'won', our: 'hour', meet: 'meat', week: 'weak', where: 'wear', ok: 'okay',
+  new: 'knew', tea: 'tee t', read: 'reed', yes: 'yeah yep yup',
 }).flatMap(([base, others]) => others.split(' ').map((w) => [w, base])));
 
 // 비교하기 좋은 낱말 목록으로 바꿈: "I’m at 10:15" -> i am at ten fifteen
@@ -91,4 +95,13 @@ export function compare({ en, core }, alts) {
       return { text, heard: mine.every((i) => pick.hit.has(i)), core: mine.some((i) => must.has(i)) };
     }),
   };
+}
+
+// 수업에서 한 말이 통했는지. goal 은 말하려던 문장
+// open: 내 말로 바꿔 넣는 자리, also: 이렇게 대답해도 통한 것으로 치는 말. 그렇게 통했으면 other 가 참
+export function hears({ en, core, open, also = [] }, alts) {
+  const r = compare({ en, core }, alts);
+  const words = r.words.map((w) => ({ ...w, open: Boolean(open) && w.text.replace(/[^\w']/g, '') === open }));
+  const other = r.ok ? null : also.map((a) => compare({ en: a, core: a }, alts)).find((x) => x.ok);
+  return { ok: r.ok || Boolean(other), other: Boolean(other), heard: other?.heard ?? r.heard, words };
 }

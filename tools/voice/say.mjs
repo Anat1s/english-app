@@ -7,3 +7,6 @@ export const SAY = {
 
 const WORDS = new RegExp(`\\b(${Object.keys(SAY).join('|')})\\b`, 'g');
 export const say = (text) => text.replace(WORDS, (word) => `[${word}](/${SAY[word]}/)`);
+
+// 앞에 붙여 읽힐 말을 따로 정한 것 (make.py 의 LEADS). phone 은 Okay 뒤에 읽히면 첫소리가 s 처럼 들림
+export const LEAD = { phone: 'Say it again.' };

@@ -1,10 +1,10 @@
-// 시작: 무엇을 하는 시험인지, 설치, 마이크 허용
+// 처음 한 번: 무엇을 하는 앱인지, 설치, 마이크 허용
 import { button, page } from '../ui.js';
 import { update, isStorageOk } from '../store.js';
 import { canListen } from '../listen.js';
 import { askMic } from '../record.js';
 import { install, installState, onInstallChange } from '../install.js';
-import { BLOCKED, blockedMain, blockedSide } from './blocked.js';
+import { BLOCKED, blockedMain } from './blocked.js';
 
 const chromeLink = () => `intent://${location.host}${location.pathname}#Intent;scheme=${location.protocol.slice(0, -1)};package=com.android.chrome;end`;
 
@@ -23,17 +23,16 @@ export default function start({ render, go }) {
   onInstallChange(render);
 
   const main = `
-    <h1 tabindex="-1">마이크와 목소리 시험</h1>
-    <p>폰이 영어를 얼마나 잘 받아쓰는지 보는 시험이에요. 내 실력을 재지 않아요.</p>
+    <h1 tabindex="-1">하루 15분, 소리 내어 말하는 영어</h1>
     <ol class="todo">
-      <li>영어 문장 10개를 듣고 따라 말해요</li>
-      <li>내 목소리를 한 번 녹음해서 들어요</li>
-      <li>배우고 싶은 목소리를 골라요</li>
-    </ol>
-    <p>5분쯤 걸려요. 조용한 곳에서 폰 소리를 켜고 해 주세요.</p>`;
+      <li>전에 배운 말을 한국어 뜻만 보고 다시 말해요</li>
+      <li>새 단어와 문법 한 가지를 배우고 바로 말해요</li>
+      <li>앱과 짧게 대화하고 영어 한 줄을 써요</li>
+    </ol>`;
   const privacy = '<p class="small">크롬은 말한 소리를 구글로 보내 글로 바꿔요. 이 앱은 목소리를 저장하지 않아요.</p>';
   const noStore = '<p class="small">이 브라우저에서는 기록이 저장되지 않아요. 닫으면 처음부터 다시 해야 해요.</p>';
 
+  const enter = () => { update((s) => { s.ready = true; }); go('home'); };
   const act = {
     install,
     async begin() {
@@ -42,25 +41,23 @@ export default function start({ render, go }) {
       navigator.storage?.persist?.().catch(() => {}); // 폰이 기록을 마음대로 지우지 않게 부탁
       blocked = (await askMic()) === 'not-allowed';
       asking = false;
-      if (blocked) { render(); return; }
-      update((s) => { s.test.startedAt ??= Date.now(); });
-      go('say');
+      if (blocked) render(); else enter();
     },
     retry: () => act.begin(),
-    voices: () => go('voice'),
-    recordOnly: () => go('record'),
+    enter,
   };
 
   return {
     act,
     say: () => (blocked ? BLOCKED : ''),
     view() {
-      if (blocked) return page({ name: 'blocked', main: blockedMain(), side: blockedSide() });
+      if (blocked) return page({ name: 'blocked', main: blockedMain(), side: `${button('retry', '다시 해 보기', { kind: 'big' })}${button('enter', '마이크 없이 들어가기')}` });
       if (!canListen()) {
         return page({ name: 'start', main, side: `
           <div class="card"><h2>크롬에서 열어 주세요</h2><p>지금 열린 곳에서는 폰이 말을 받아쓸 수 없어요.</p>
           <a class="btn big" href="${chromeLink()}">크롬에서 열기</a></div>
-          ${button('recordOnly', '받아쓰기 없이 녹음과 목소리만 하기', { kind: 'text' })}` });
+          ${isStorageOk() ? '' : noStore}
+          ${button('begin', '여기서 녹음으로 하기', { kind: 'text', off: asking })}` });
       }
       const [label, kind] = BEGIN[installState()];
       return page({ name: 'start', main, side: `

@@ -27,13 +27,18 @@ export function createPlayer(render) {
   let turn = 0;
   const me = {
     now: null,
-    // play() 와 같은 답을 줌. 끝나기 전에 이 재생기로 다른 소리를 틀었으면 'next'
+    // src 가 여러 개면 차례로 틈. play() 와 같은 답을 주고, 끝나기 전에 이 재생기로 다른 소리를 틀었으면 'next'
     async play(name, src) {
       const mine = ++turn;
-      const sound = play(src);
+      const [one, ...rest] = [src].flat();
+      let sound = play(one);
       me.now = name;
       render();
-      const how = await sound;
+      let how = await sound;
+      while (how === 'end' && mine === turn && rest.length) {
+        sound = play(rest.shift());
+        how = await sound;
+      }
       if (mine !== turn) return 'next';
       me.now = null;
       return how;

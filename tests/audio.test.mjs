@@ -86,3 +86,25 @@ test('같은 소리를 다시 틀면 앞의 것이 새 소리의 표시를 지�
   made[0].onended();
   assert.equal(await second, 'end');
 });
+
+test('소리 여러 개를 차례로 틀고, 중간에 멈추면 나머지는 틀지 않는다', async () => {
+  const made = speaker();
+  const { createPlayer, stopAudio } = await open();
+  const p = createPlayer(() => {});
+  const tick = () => new Promise((ok) => setTimeout(ok));
+  const all = p.play('hear', ['a.mp3', 'b.mp3']);
+  assert.equal(made[0].src, 'a.mp3');
+  made[0].onended();
+  await tick();
+  assert.equal(made[0].src, 'b.mp3');
+  assert.equal(p.now, 'hear');
+  made[0].onended();
+  assert.equal(await all, 'end');
+  assert.equal(p.now, null);
+
+  const cut = p.play('hear', ['a.mp3', 'b.mp3']);
+  stopAudio();
+  assert.equal(await cut, 'stop');
+  await tick();
+  assert.equal(made[0].src, 'a.mp3');
+});
